@@ -2,9 +2,9 @@
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2024.11%2B-41BDF5.svg)](https://www.home-assistant.io)
-[![Validate](https://github.com/omerozcan/homerun-integration/actions/workflows/validate.yml/badge.svg)](https://github.com/omerozcan/homerun-integration/actions/workflows/validate.yml)
-[![GitHub Release](https://img.shields.io/github/v/release/omerozcan/homerun-integration?display_name=tag)](https://github.com/omerozcan/homerun-integration/releases)
-[![License](https://img.shields.io/github/license/omerozcan/homerun-integration)](LICENSE)
+[![Validate](https://github.com/Heyxtomas/homerun-integration/actions/workflows/validate.yml/badge.svg)](https://github.com/Heyxtomas/homerun-integration/actions/workflows/validate.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/Heyxtomas/homerun-integration?display_name=tag)](https://github.com/Heyxtomas/homerun-integration/releases)
+[![License](https://img.shields.io/github/license/Heyxtomas/homerun-integration)](LICENSE)
 
 A local integration for the **Philips HomeRun 2000 (XU2000)** robot vacuum. Control,
 state, sensors and per-room cleaning all run entirely over your LAN using the Tuya
@@ -61,7 +61,7 @@ the robot is unreachable its entities become `unavailable` and recover on their 
 ### HACS (recommended)
 
 1. HACS → *Integrations* → ⋮ → **Custom repositories**.
-2. URL `https://github.com/omerozcan/homerun-integration`, category **Integration**.
+2. URL `https://github.com/Heyxtomas/homerun-integration`, category **Integration**.
 3. Install **Philips HomeRun 2000** and restart Home Assistant.
 4. *Settings → Devices & services → Add integration → Philips HomeRun 2000*.
 
