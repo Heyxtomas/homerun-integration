@@ -1,0 +1,174 @@
+"""Mapa z Tuya cloudu: stažení ``app_map`` a vykreslení na PNG.
+
+Formát mapového souboru (ověřeno na HomeRun 2000):
+
+* hlavička 24 B = 12 × big-endian uint16, kde [2] = šířka, [3] = výška,
+  [6] = rozlišení v cm, [10] = velikost po dekompresi, [11] = délka LZ4 bloku
+* dál LZ4 blok: ``width × height`` bajtů gridu + sekce s místnostmi
+
+Hodnoty gridu: 0xFF pozadí, 0xF9 zeď, 0xF4 volná plocha,
+0x00/0x04/0x08/0x0C/0x10 = místnosti.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import io
+import logging
+import struct
+import time
+
+import requests
+
+from .const import REGIONS
+
+_LOGGER = logging.getLogger(__name__)
+
+BACKGROUND = (245, 245, 245)
+WALL = (80, 80, 80)
+FREE = (215, 222, 230)
+UNKNOWN = (200, 195, 190)
+ROOM_CELLS = (0x00, 0x04, 0x08, 0x0C, 0x10)
+ROOM_COLORS = (
+    (255, 210, 175),
+    (200, 185, 240),
+    (245, 185, 205),
+    (210, 185, 245),
+    (170, 195, 240),
+)
+CELL_TO_ROOM = {value: index for index, value in enumerate(ROOM_CELLS)}
+
+
+# ── cloud ──────────────────────────────────────────────────────────────────
+def _sign(client_id: str, client_secret: str, method: str, path: str, token: str = "") -> dict:
+    ts = str(int(time.time() * 1000))
+    body_hash = hashlib.sha256(b"").hexdigest()
+    string_to_sign = "\n".join([method, body_hash, "", path])
+    message = client_id + (token or "") + ts + string_to_sign
+    signature = hmac.new(
+        client_secret.encode(), message.encode(), digestmod=hashlib.sha256
+    ).hexdigest().upper()
+    return {
+        "client_id": client_id,
+        "sign": signature,
+        "t": ts,
+        "sign_method": "HMAC-SHA256",
+        "access_token": token or "",
+    }
+
+
+def _token(client_id: str, client_secret: str, base: str) -> str:
+    path = "/v1.0/token?grant_type=1"
+    response = requests.get(
+        base + path, headers=_sign(client_id, client_secret, "GET", path), timeout=15
+    ).json()
+    if not response.get("success"):
+        raise RuntimeError(f"Tuya token error: {response.get('msg') or response}")
+    return response["result"]["access_token"]
+
+
+def fetch_layout(
+    device_id: str,
+    client_id: str,
+    client_secret: str,
+    region: str = "eu",
+) -> bytes | None:
+    """Stáhne binární půdorys (``app_map``) z cloudu."""
+    base = REGIONS.get(region, REGIONS["eu"])
+    token = _token(client_id, client_secret, base)
+
+    def api_get(path: str) -> dict:
+        return requests.get(
+            base + path, headers=_sign(client_id, client_secret, "GET", path, token), timeout=20
+        ).json()
+
+    realtime = api_get(f"/v1.0/users/sweepers/file/{device_id}/realtime-map")
+    if realtime.get("success") and realtime.get("result"):
+        for entry in realtime["result"]:
+            if entry.get("map_type") == 0 and entry.get("map_url"):
+                return requests.get(entry["map_url"], timeout=30).content
+
+    listing = api_get(f"/v1.0/users/sweepers/file/{device_id}/list?file_type=pic&page_no=1&page_size=1")
+    datas = (listing.get("result") or {}).get("datas") or []
+    if not datas:
+        return None
+    download = api_get(f"/v1.0/users/sweepers/file/{device_id}/download?id={datas[0]['id']}")
+    url = (download.get("result") or {}).get("app_map")
+    if not url:
+        return None
+    return requests.get(url, timeout=30).content
+
+
+# ── dekódování ─────────────────────────────────────────────────────────────
+def decode(raw: bytes) -> tuple[bytes, int, int, bytes]:
+    """Vrátí ``(grid, width, height, room_section)``."""
+    import lz4.block
+
+    if len(raw) < 24:
+        raise ValueError("Mapový soubor je příliš krátký")
+    fields = [struct.unpack(">H", raw[i : i + 2])[0] for i in range(0, 24, 2)]
+    width, height = fields[2], fields[3]
+    total, compressed = fields[10], fields[11]
+    if not width or not height:
+        raise ValueError(f"Neplatné rozměry mapy {width}×{height}")
+    area = width * height
+    blob = raw[24 : 24 + compressed]
+    decoded = lz4.block.decompress(blob, uncompressed_size=total or area)
+    grid = decoded[:area]
+    if len(grid) < area:
+        raise ValueError(f"Grid má {len(grid)} B, čekáno {area}")
+    return grid, width, height, decoded[area:]
+
+
+def room_names(section: bytes) -> dict[int, str]:
+    """Poskládá jména místností (délkově prefixované ASCII stringy)."""
+    names: dict[int, str] = {}
+    index = 0
+    while index < len(section):
+        length = section[index]
+        if 3 <= length <= 40 and index + length < len(section):
+            candidate = section[index + 1 : index + 1 + length]
+            if all(32 <= byte < 127 for byte in candidate):
+                names[len(names)] = candidate.decode("ascii").strip()
+                index += 1 + length
+                continue
+        index += 1
+    return names
+
+
+def render_map(raw: bytes, scale: int = 4) -> bytes | None:
+    """Převede mapový soubor na PNG."""
+    from PIL import Image, ImageDraw
+
+    grid, width, height, section = decode(raw)
+    palette = [BACKGROUND] * 256
+    palette[0xFF] = BACKGROUND
+    palette[0xF9] = WALL
+    palette[0xF4] = FREE
+    for value, color in zip(ROOM_CELLS, ROOM_COLORS):
+        palette[value] = color
+    image = Image.new("RGB", (width, height))
+    image.putdata([palette[value] for value in grid])
+    image = image.resize((width * scale, height * scale), Image.NEAREST)
+
+    names = room_names(section)
+    if names:
+        draw = ImageDraw.Draw(image)
+        for index, name in names.items():
+            if index >= len(ROOM_CELLS):
+                break
+            cells = [
+                (position % width, position // width)
+                for position, value in enumerate(grid)
+                if value == ROOM_CELLS[index]
+            ]
+            if not cells:
+                continue
+            center_x = sum(x for x, _ in cells) // len(cells) * scale
+            center_y = sum(y for _, y in cells) // len(cells) * scale
+            draw.text((center_x, center_y), name, fill=(40, 40, 40), anchor="mm")
+
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG", optimize=True)
+    return buffer.getvalue()

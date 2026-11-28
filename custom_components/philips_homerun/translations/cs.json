@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Philips HomeRun 2000",
+        "description": "Zadejte IP adresu robota a lokální klíč (protokol 3.5).",
+        "data": {
+          "host": "IP adresa",
+          "device_id": "Device ID",
+          "local_key": "Local key",
+          "version": "Verze protokolu"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Nepodařilo se připojit k robotovi. Zkontrolujte IP, klíč a verzi protokolu.",
+      "timeout": "Robot neodpověděl včas."
+    },
+    "abort": {
+      "already_configured": "Tento robot je už nakonfigurovaný."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Nastavení robota",
+        "description": "Místnosti ve tvaru 0=Obývák, 1=Kuchyně. Cloudové klíče jsou volitelné — bez nich integrace neumí mapu.",
+        "data": {
+          "rooms": "Místnosti",
+          "cloud_client_id": "Tuya Access ID",
+          "cloud_client_secret": "Tuya Access Secret",
+          "cloud_region": "Region cloudu"
+        }
+      }
+    }
+  }
+}

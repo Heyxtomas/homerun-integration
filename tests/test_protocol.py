@@ -1,0 +1,145 @@
+"""Offline testy protokolu a dekodéru mapy — spouští se bez Home Assistant.
+
+    python3 tests/test_protocol.py
+"""
+
+from __future__ import annotations
+
+import base64
+import importlib.util
+import struct
+import sys
+import types
+from pathlib import Path
+
+PACKAGE_DIR = Path(__file__).resolve().parents[1] / "custom_components" / "philips_homerun"
+sys.path.insert(0, str(PACKAGE_DIR))
+
+
+class _Package(types.ModuleType):
+    """Aby šly relativní importy v modulech integrace i mimo Home Assistant."""
+
+
+def _load(name: str):
+    if "homerun_test" not in sys.modules:
+        package = _Package("homerun_test")
+        package.__path__ = [str(PACKAGE_DIR)]
+        sys.modules["homerun_test"] = package
+    full_name = f"homerun_test.{name}"
+    if full_name in sys.modules:
+        return sys.modules[full_name]
+    spec = importlib.util.spec_from_file_location(full_name, PACKAGE_DIR / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[full_name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+protocol = _load("protocol")
+
+
+def test_frame_checksum() -> None:
+    frame = protocol.frame(0x27, [0x01, 0x02, 0x00, 0x03])
+    assert frame[0] == 0xAA
+    assert frame[-1] == sum(frame[3:-1]) & 0xFF
+    assert protocol.iter_frames(frame * 2).__next__()[0] == 0x27
+
+
+def test_extract_0x53() -> None:
+    blocks = bytes([0]) + bytes([0x05, 0x00, 0x11, 0x22, 0x01, 0x03, 0x02, 0xFF, 0x00, 0xFF, 0x01])
+    blocks += bytes([3]) + bytes([0x05, 0x00, 0x33, 0x44, 0x02, 0x02, 0x01, 0xFF, 0x00, 0xFF, 0x01])
+    frame = protocol.frame(0x53, [0x01, 0x02] + list(blocks))
+    templates = protocol.extract_templates(frame)
+    assert sorted(templates) == ["0", "3"], templates
+    raw = bytes.fromhex(templates["3"])
+    assert raw[3] == 0x51
+    assert raw[-1] == sum(raw[3:-1]) & 0xFF
+
+
+def test_extract_0x51() -> None:
+    first = bytes([1]) + bytes([0x05, 0x00, 0xAA, 0xBB, 0x01, 0x03, 0x02, 0x01, 0x00])
+    second = bytes([2]) + bytes([0x05, 0x00, 0xCC, 0xDD, 0x01, 0x02, 0x00, 0x01, 0x00])
+    frame = protocol.frame(0x51, [0x01, 0x02] + list(first) + list(second))
+    templates = protocol.extract_templates(frame)
+    assert sorted(templates) == ["1", "2"], templates
+
+
+def test_build_room_frame() -> None:
+    block = bytes([1]) + bytes([0x05, 0x00, 0xAA, 0xBB, 0x01, 0x03, 0x02, 0x01, 0x00])
+    templates = protocol.extract_templates(protocol.frame(0x51, [0x01, 0x01] + list(block)))
+    built = protocol.build_room_frame(templates["1"], passes=2, suction=4, water=0)
+    index = built.index(b"\x05\x00", 3)
+    assert (built[index + 4], built[index + 5], built[index + 6]) == (2, 4, 0)
+    assert built[-1] == sum(built[3:-1]) & 0xFF
+    assert built[3] == 0x51
+
+
+def test_room_sequence() -> None:
+    block = bytes([0]) + bytes([0x05, 0x00, 0x01, 0x02, 0x01, 0x02, 0x01, 0x01, 0x00])
+    templates = protocol.extract_templates(protocol.frame(0x51, [0x01, 0x01] + list(block)))
+    payloads = protocol.build_room_sequence([0], templates, suction=3, water=0)
+    assert payloads[0] == protocol.WAKE and payloads[1] == protocol.SYNC
+    room_frame = base64.b64decode(payloads[2])
+    assert room_frame[3] == 0x51
+    assert base64.b64decode(payloads[3]).hex() == protocol.order_frame([0]).hex()
+    try:
+        protocol.build_room_sequence([4], templates)
+    except ValueError as err:
+        assert "Chybí šablona" in str(err)
+    else:
+        raise AssertionError("chybějící šablona měla vyhodit ValueError")
+
+
+def test_decode_dp15_variants() -> None:
+    frame = protocol.frame(0x53, [0x01, 0x00])
+    assert protocol.decode_dp15(base64.b64encode(frame).decode()) == frame
+    assert protocol.decode_dp15(frame.hex()) == frame
+    assert protocol.decode_dp15(frame) == frame
+    assert protocol.decode_dp15(None) == b""
+
+
+def test_map_decode_and_render() -> None:
+    import io
+
+    import lz4.block
+    from PIL import Image
+
+    _load("const")
+    map_helper = _load("map")
+
+    width, height = 4, 3
+    grid = bytes([0xFF, 0xF9, 0x00, 0x00, 0xF4, 0xF4, 0x04, 0x04, 0xFF, 0xFF, 0xFF, 0xFF])
+    room_section = bytes([6]) + b"Kuchyn"
+    payload = grid + room_section
+    compressed = lz4.block.compress(payload, store_size=False)
+    header = [0, 0, width, height, 0, 0, 5, 0, 0, 0, len(payload), len(compressed)]
+    raw = b"".join(struct.pack(">H", value) for value in header) + compressed
+
+    decoded_grid, decoded_w, decoded_h, section = map_helper.decode(raw)
+    assert (decoded_w, decoded_h) == (width, height), (decoded_w, decoded_h)
+    assert decoded_grid == grid, decoded_grid.hex()
+    assert map_helper.room_names(section) == {0: "Kuchyn"}, map_helper.room_names(section)
+
+    png = map_helper.render_map(raw, scale=4)
+    assert png and png[:4] == b"\x89PNG"
+    image = Image.open(io.BytesIO(png))
+    assert image.size == (width * 4, height * 4)
+
+
+def main() -> int:
+    tests = [value for name, value in sorted(globals().items()) if name.startswith("test_")]
+    failures = 0
+    for test in tests:
+        try:
+            test()
+        except Exception as err:  # noqa: BLE001
+            failures += 1
+            print(f"FAIL {test.__name__}: {type(err).__name__}: {err}")
+        else:
+            print(f"ok   {test.__name__}")
+    print(f"\n{len(tests) - failures}/{len(tests)} prošlo")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

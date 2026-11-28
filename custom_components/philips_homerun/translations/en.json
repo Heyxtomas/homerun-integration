@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Philips HomeRun 2000",
+        "description": "Enter the robot's IP address and local key (protocol 3.5).",
+        "data": {
+          "host": "IP address",
+          "device_id": "Device ID",
+          "local_key": "Local key",
+          "version": "Protocol version"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the robot. Check IP, local key and protocol version.",
+      "timeout": "The robot did not answer in time."
+    },
+    "abort": {
+      "already_configured": "This robot is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Robot settings",
+        "description": "Rooms as 0=Living room, 1=Kitchen. Cloud keys are optional — without them the integration has no map.",
+        "data": {
+          "rooms": "Rooms",
+          "cloud_client_id": "Tuya Access ID",
+          "cloud_client_secret": "Tuya Access Secret",
+          "cloud_region": "Cloud region"
+        }
+      }
+    }
+  }
+}

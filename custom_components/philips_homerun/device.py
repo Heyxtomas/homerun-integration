@@ -1,0 +1,131 @@
+"""Blocking tinytuya wrapper — všechny metody volá koordinátor v executoru."""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from typing import Any
+
+import tinytuya
+
+from . import protocol
+from .const import DP_COMMAND_TRANS
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class HomerunDevice:
+    """Jedno trvalé lokální spojení s robotem (protokol 3.5)."""
+
+    def __init__(
+        self,
+        host: str,
+        device_id: str,
+        local_key: str,
+        version: float = 3.5,
+    ) -> None:
+        self.host = host
+        self.device_id = device_id
+        self.local_key = local_key
+        self.version = version
+        self._lock = threading.Lock()
+        self._device: tinytuya.OutletDevice | None = None
+
+    # ── spojení ────────────────────────────────────────────────────────────
+    def _build(self, persistent: bool) -> tinytuya.OutletDevice:
+        dev = tinytuya.OutletDevice(self.device_id, self.host, self.local_key)
+        dev.set_version(self.version)
+        dev.set_socketTimeout(6)
+        dev.set_socketPersistent(persistent)
+        return dev
+
+    def _get_device(self) -> tinytuya.OutletDevice:
+        if self._device is None:
+            self._device = self._build(persistent=True)
+            try:
+                self._device.status()
+            except Exception as err:  # noqa: BLE001 — tinytuya hází kde co
+                _LOGGER.debug("První spojení selhalo (%s), zkusím znovu", err)
+        return self._device
+
+    def close(self) -> None:
+        if self._device is not None:
+            try:
+                self._device.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self._device = None
+
+    # ── čtení ──────────────────────────────────────────────────────────────
+    def status(self) -> dict[str, Any]:
+        """Vrátí DPs robota; při chybě spojení se jednou zkusí znovu."""
+        with self._lock:
+            for attempt in (1, 2):
+                try:
+                    data = self._get_device().status()
+                    if isinstance(data, dict) and "dps" in data:
+                        return data["dps"]
+                    _LOGGER.debug("Neočekávaná odpověď robota: %s", data)
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("status() pokus %s selhal: %s", attempt, err)
+                self.close()
+            raise ConnectionError("Robot neodpověděl na dotaz stavu")
+
+    # ── zápis ──────────────────────────────────────────────────────────────
+    def set_values(self, values: dict[str, Any]) -> None:
+        with self._lock:
+            dev = self._get_device()
+            try:
+                result = dev.set_multiple_values(values)
+            except Exception as err:  # noqa: BLE001
+                self.close()
+                raise ConnectionError(f"Nastavení DP selhalo: {err}") from err
+            if isinstance(result, dict) and result.get("Error"):
+                raise ConnectionError(f"Robot odmítl DP {values}: {result}")
+
+    def send_trans(self, payload_b64: str) -> None:
+        with self._lock:
+            dev = self._get_device()
+            try:
+                result = dev.set_value(DP_COMMAND_TRANS, payload_b64)
+            except Exception as err:  # noqa: BLE001
+                self.close()
+                raise ConnectionError(f"Odeslání DP15 selhalo: {err}") from err
+            if isinstance(result, dict) and result.get("Error"):
+                raise ConnectionError(f"Robot odmítl DP15: {result}")
+
+    # ── zachycení šablon ───────────────────────────────────────────────────
+    def capture_templates(self, seconds: float) -> dict[str, str]:
+        """Poslouchá DP 15 a vytáhne z něj šablony místností (0x51/0x53)."""
+        deadline = time.time() + seconds
+        templates: dict[str, str] = {}
+        with self._lock:
+            dev = self._build(persistent=True)
+            try:
+                dev.status()
+                dev.set_value(DP_COMMAND_TRANS, protocol.WAKE)
+                dev.set_value(DP_COMMAND_TRANS, protocol.SYNC)
+                while time.time() < deadline:
+                    packet = dev.receive()
+                    if not packet:
+                        continue
+                    if packet.get("Error"):
+                        _LOGGER.debug("receive() chyba: %s", packet)
+                        break
+                    for dp, value in (packet.get("dps") or {}).items():
+                        if str(dp) != str(DP_COMMAND_TRANS):
+                            continue
+                        raw = protocol.decode_dp15(value)
+                        if not raw:
+                            continue
+                        fresh = protocol.extract_templates(raw)
+                        if fresh:
+                            templates.update(fresh)
+                            _LOGGER.debug("Zachyceny šablony: %s", sorted(fresh))
+            finally:
+                try:
+                    dev.close()
+                except Exception:  # noqa: BLE001
+                    pass
+        return templates
