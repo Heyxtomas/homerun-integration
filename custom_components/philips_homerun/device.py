@@ -141,7 +141,9 @@ class HomerunDevice:
         deadline = time.time() + seconds
         stats: dict[str, Any] = {
             "packets": 0,
-            "frames": 0,
+            # Záměrně ne "frames" — dřív se tenhle počet přepsal se seznamem
+            # rámců v odpovědi služby a hex se ztratil.
+            "frame_count": 0,
             "errors": 0,
             "reconnects": 0,
             "seconds": round(seconds, 1),
@@ -184,7 +186,7 @@ class HomerunDevice:
                         continue
                     stats["packets"] += 1
                     for command, block_frame in protocol.iter_frames(raw):
-                        stats["frames"] += 1
+                        stats["frame_count"] += 1
                         handle(command, block_frame)
         finally:
             try:
@@ -195,7 +197,7 @@ class HomerunDevice:
         _LOGGER.info(
             "Naslouchání DP 15 skončilo: %s paketů, %s rámců, %s chyb, %s reconnectů",
             stats["packets"],
-            stats["frames"],
+            stats["frame_count"],
             stats["errors"],
             stats["reconnects"],
         )
@@ -217,11 +219,9 @@ class HomerunDevice:
                 bucket.append(hex_frame)
 
         stats = self._listen_dp15(seconds, handle)
-        if self.last_capture is not None:
-            self.last_capture["kinds"] = {
-                key: len(value) for key, value in frames.items()
-            }
-        return {"frames": frames, **stats}
+        stats["kinds"] = {key: len(value) for key, value in frames.items()}
+        self.last_capture = stats
+        return {"frames": frames, "stats": stats}
 
     # ── zachycení šablon ───────────────────────────────────────────────────
     def capture_templates(self, seconds: float) -> dict[str, str]:

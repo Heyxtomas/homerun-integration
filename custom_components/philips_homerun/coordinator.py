@@ -238,7 +238,7 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.hass.config_entries.async_update_entry(self.entry, options=new_options)
         return found
 
-    async def async_capture_frames(self, seconds: float) -> dict[str, list[str]]:
+    async def async_capture_frames(self, seconds: float) -> dict[str, Any]:
         """Poslouchá DP 15 a vrátí zachycené rámce (vývoj zón a místností)."""
         self._capturing += 1
         try:

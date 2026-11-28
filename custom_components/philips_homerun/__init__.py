@@ -155,9 +155,12 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
     async def _capture_frames(call: ServiceCall) -> dict[str, Any]:
         coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))
-        frames = await coordinator.async_capture_frames(call.data["duration"])
+        result = await coordinator.async_capture_frames(call.data["duration"])
+        frames = result.get("frames") or {}
         _LOGGER.info("Zachyceno %s typů rámců", len(frames))
-        return {"frames": frames}
+        # Rámce i statistiky zvlášť — dřív se počet přepsal se seznamem
+        # a hex rámců se z odpovědi ztratil.
+        return {"frames": frames, "capture": result.get("stats")}
 
     async def _refresh_map(call: ServiceCall) -> None:
         coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))

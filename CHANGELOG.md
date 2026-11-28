@@ -3,6 +3,20 @@
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
 verze se řídí [SemVer](https://semver.org/lang/cs/).
 
+## [0.4.2] — 2026-11-28
+
+### Živě zjištěno (XU2000/10)
+
+- Během úklidu posílá robot na DP 15 rámce `0x39`, `0x49`, `0x53`, `0x55`
+  a `0x57` (18 paketů / 60 rámců za 150 s). Šablony tedy nechybí kvůli
+  spojení, ale kvůli zpracování `0x53`.
+
+### Opraveno
+
+- **`capture_frames` znovu vrací hex rámců.** Klíč `frames` se v odpovědi
+  přepsal počtem rámců, takže se seznam rámců ztratil a zůstaly jen počty.
+  Statistiky jsou teď pod `capture` a počty mají vlastní klíč `frame_count`.
+
 ## [0.4.1] — 2026-11-28
 
 ### Opraveno
