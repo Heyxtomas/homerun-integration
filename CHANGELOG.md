@@ -3,6 +3,13 @@
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
 verze se řídí [SemVer](https://semver.org/lang/cs/).
 
+## [0.2.2] — 2026-11-28
+
+### Změněno
+
+- README popisuje instalaci přes vestavěný Marketplace (HA 2026.11+) i přes HACS
+  pro starší verze.
+
 ## [0.2.1] — 2026-11-28
 
 ### Opraveno
