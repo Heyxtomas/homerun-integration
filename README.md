@@ -58,7 +58,21 @@ the robot is unreachable its entities become `unavailable` and recover on their 
 
 ## Installation
 
-### HACS (recommended)
+### Marketplace (Home Assistant 2026.11 and newer)
+
+HACS was folded into the built-in Marketplace in 2026.11; it uses the same catalog
+and the same `hacs.json`.
+
+1. *Settings → **Marketplace***.
+2. Search for **Philips HomeRun 2000** → **Install** → pick the release → **Install**.
+3. Restart Home Assistant when the Marketplace asks for it.
+4. *Settings → Devices & services → Add integration → Philips HomeRun 2000*.
+
+If the repository is not in the catalog yet: *Marketplace → ⋮ → **Add custom
+repository***, URL `https://github.com/Heyxtomas/homerun-integration`, category
+**Integration**.
+
+### HACS (Home Assistant older than 2026.11)
 
 1. HACS → *Integrations* → ⋮ → **Custom repositories**.
 2. URL `https://github.com/Heyxtomas/homerun-integration`, category **Integration**.
