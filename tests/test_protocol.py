@@ -181,6 +181,54 @@ def test_decode_without_lz4_library() -> None:
     assert grid == payload
 
 
+def test_device_merges_partial_status_packets() -> None:
+    """Během úklidu robot posílá jen změněné DP — HomerunDevice je musí slévat."""
+    _load("const")
+
+    replies = [
+        {"dps": {"5": "charging", "8": 80}},
+        {"dps": {"8": 79}},
+        {"dps": {"5": "smart", "8": 78}},
+    ]
+
+    class _FakeDevice:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        def set_version(self, version):
+            pass
+
+        def set_socketTimeout(self, timeout):
+            pass
+
+        def set_socketPersistent(self, persistent):
+            pass
+
+        def status(self):
+            return replies.pop(0) if replies else {"dps": {}}
+
+        def close(self):
+            pass
+
+    fake = types.ModuleType("tinytuya")
+    fake.OutletDevice = _FakeDevice
+    saved = sys.modules.get("tinytuya")
+    sys.modules["tinytuya"] = fake
+    try:
+        device_module = _load("device")
+        device = device_module.HomerunDevice("192.0.2.1", "device", "key")
+        first = device.status()
+        second = device.status()
+    finally:
+        if saved is None:
+            sys.modules.pop("tinytuya", None)
+        else:
+            sys.modules["tinytuya"] = saved
+
+    assert first == {"5": "charging", "8": 79}, first
+    assert second == {"5": "smart", "8": 78}, second
+
+
 def main() -> int:
     tests = [value for name, value in sorted(globals().items()) if name.startswith("test_")]
     failures = 0

@@ -31,6 +31,9 @@ class HomerunDevice:
         self.version = version
         self._lock = threading.Lock()
         self._device: tinytuya.OutletDevice | None = None
+        # Poslední známé DP. Robot během úklidu posílá jen změněné hodnoty,
+        # takže samotný paket nestačí — sléváme ho s tímto stavem.
+        self._dps: dict[str, Any] = {}
 
     # ── spojení ────────────────────────────────────────────────────────────
     def _build(self, persistent: bool) -> tinytuya.OutletDevice:
@@ -44,10 +47,15 @@ class HomerunDevice:
         if self._device is None:
             self._device = self._build(persistent=True)
             try:
-                self._device.status()
+                self._remember(self._device.status())
             except Exception as err:  # noqa: BLE001 — tinytuya hází kde co
                 _LOGGER.debug("První spojení selhalo (%s), zkusím znovu", err)
         return self._device
+
+    def _remember(self, packet: Any) -> None:
+        """Uloží DPs z paketu do posledního známého stavu."""
+        if isinstance(packet, dict) and isinstance(packet.get("dps"), dict):
+            self._dps.update(packet["dps"])
 
     def close(self) -> None:
         if self._device is not None:
@@ -64,8 +72,9 @@ class HomerunDevice:
             for attempt in (1, 2):
                 try:
                     data = self._get_device().status()
-                    if isinstance(data, dict) and "dps" in data:
-                        return data["dps"]
+                    if isinstance(data, dict) and isinstance(data.get("dps"), dict):
+                        self._remember(data)
+                        return dict(self._dps)
                     _LOGGER.debug("Neočekávaná odpověď robota: %s", data)
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.debug("status() pokus %s selhal: %s", attempt, err)
@@ -83,6 +92,7 @@ class HomerunDevice:
                 raise ConnectionError(f"Nastavení DP selhalo: {err}") from err
             if isinstance(result, dict) and result.get("Error"):
                 raise ConnectionError(f"Robot odmítl DP {values}: {result}")
+            self._remember(result)
 
     def send_trans(self, payload_b64: str) -> None:
         with self._lock:
@@ -94,6 +104,7 @@ class HomerunDevice:
                 raise ConnectionError(f"Odeslání DP15 selhalo: {err}") from err
             if isinstance(result, dict) and result.get("Error"):
                 raise ConnectionError(f"Robot odmítl DP15: {result}")
+            self._remember(result)
 
     # ── zachycení šablon ───────────────────────────────────────────────────
     def capture_templates(self, seconds: float) -> dict[str, str]:

@@ -3,6 +3,16 @@
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
 verze se řídí [SemVer](https://semver.org/lang/cs/).
 
+## [0.2.3] — 2026-11-28
+
+### Opraveno
+
+- Během úklidu posílá robot jen pakety se změněnými DP (např. pouze baterii),
+  takže se stav robota ztratil: senzor `Stav` i vysavač přešly na `unknown`
+  a zmizely údaje o ploše a času. `HomerunDevice` teď pakety slévá do
+  posledního známého stavu, takže částečný paket hodnoty ostatních DP nesmaže.
+  Pokryto testem `test_device_merges_partial_status_packets`.
+
 ## [0.2.2] — 2026-11-28
 
 ### Změněno
