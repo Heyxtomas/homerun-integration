@@ -3,6 +3,18 @@
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
 verze se řídí [SemVer](https://semver.org/lang/cs/).
 
+## [0.3.2] — 2026-11-28
+
+### Přidáno
+
+- **Mapová entita nese stav šablon místností** (bez nové entity): atributy
+  `templates` (ID místností se zachycenou šablonou), `templates_missing`
+  (jejich názvy z options), `templates_badge` (krátké „šablony chybí“ pro
+  dlaždici v mapě) a `templates_hint` (vysvětlení pro `more-info`).
+  Dashboard podle nich pozná, jestli dlaždice místnosti může spustit úklid,
+  nebo má jen zobrazit vysvětlení — klepnutí tak nekončí chybou
+  `missing_room_templates`, dokud šablony nejsou zachycené.
+
 ## [0.3.1] — 2026-11-28
 
 ### Přidáno

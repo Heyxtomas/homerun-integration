@@ -53,7 +53,17 @@ class HomerunMapImage(ImageEntity, CoordinatorEntity[HomerunCoordinator]):
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
-        """Kdy byla mapa stažena a jestli je cloud vůbec nastavený."""
+        """Kdy byla mapa stažena, geometrie místností a stav šablon.
+
+        Dashboard nemá vlastní entitu pro „jsou šablony zachycené?“, takže to
+        nese tenhle atribut: karta podle něj pozná, jestli dlaždice místnosti
+        může spustit úklid, nebo má jen otevřít more-info s vysvětlením.
+        """
+        labels = self.coordinator.rooms
+        missing = [
+            labels.get(str(room_id), f"Místnost {room_id}")
+            for room_id in self.coordinator.missing_templates
+        ]
         return {
             "downloaded_at": self.coordinator.map_updated_at,
             "cloud_configured": self.coordinator.cloud_configured,
@@ -62,6 +72,19 @@ class HomerunMapImage(ImageEntity, CoordinatorEntity[HomerunCoordinator]):
             "map_info": self.coordinator.map_info,
             # Geometrie místností (střed a rámeček v %) pro klikací mapu.
             "rooms": self.coordinator.rooms_geometry,
+            # Zachycené šablony místností: ID místností, pro které robot poslal
+            # rámce 0x51. Pro ně umí clean_rooms spustit úklid.
+            "templates": sorted(self.coordinator.templates),
+            "templates_missing": missing,
+            "templates_badge": "šablony chybí" if missing else None,
+            "templates_hint": (
+                "Pro tuhle místnost zatím nejsou zachycené šablony, takže ji "
+                "robot neumí uklidit samostatně. Otevři v aplikaci Tuya výběr "
+                "místnosti, nech robota poslat rámce a pak v Home Assistant "
+                "stiskni „Zachytit šablony“."
+                if missing
+                else None
+            ),
         }
 
     async def async_image(self) -> bytes | None:
