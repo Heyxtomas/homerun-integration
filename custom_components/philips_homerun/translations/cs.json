@@ -92,20 +92,58 @@
           "sleep": "Spí"
         }
       },
-      "battery": { "name": "Baterie" },
-      "cleaning_time": { "name": "Doba úklidu" },
-      "cleaning_area": { "name": "Uklizená plocha" },
-      "total_area": { "name": "Celková uklizená plocha" },
-      "total_count": { "name": "Počet úklidů" },
-      "total_time": { "name": "Celkový čas úklidu" },
-      "side_brush": { "name": "Životnost bočního kartáče" },
-      "roll_brush": { "name": "Životnost rotačního kartáče" },
-      "filter": { "name": "Životnost filtru" },
-      "dust_cloth": { "name": "Životnost mopu" },
-      "fault": { "name": "Chybový kód" }
+      "battery": {
+        "name": "Baterie"
+      },
+      "cleaning_time": {
+        "name": "Doba úklidu"
+      },
+      "cleaning_area": {
+        "name": "Uklizená plocha"
+      },
+      "total_area": {
+        "name": "Celková uklizená plocha"
+      },
+      "total_count": {
+        "name": "Počet úklidů"
+      },
+      "total_time": {
+        "name": "Celkový čas úklidu"
+      },
+      "side_brush": {
+        "name": "Životnost bočního kartáče"
+      },
+      "roll_brush": {
+        "name": "Životnost rotačního kartáče"
+      },
+      "filter": {
+        "name": "Životnost filtru"
+      },
+      "dust_cloth": {
+        "name": "Životnost mopu"
+      },
+      "fault": {
+        "name": "Chybový kód"
+      },
+      "last_error": {
+        "name": "Poslední chyba"
+      },
+      "connection_failures": {
+        "name": "Neúspěšná spojení"
+      },
+      "last_success": {
+        "name": "Poslední úspěšný dotaz"
+      }
     },
     "image": {
-      "map": { "name": "Mapa" }
+      "map": {
+        "name": "Mapa"
+      }
+    },
+    "binary_sensor": {
+      "connection": {
+        "name": "Spojení"
+      }
     }
   },
   "services": {
@@ -156,6 +194,49 @@
         "device_id": {
           "name": "Robot",
           "description": "Potřebné jen při více robotech."
+        }
+      }
+    },
+    "capture_frames": {
+      "name": "Zachytit surové rámce",
+      "description": "Poslouchá DP 15 a vrátí každý unikátní rámec podle typu příkazu. V appce měj mezitím otevřenou odpovídající obrazovku.",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Potřeba jen při více robotech."
+        },
+        "duration": {
+          "name": "Doba naslouchání",
+          "description": "Jak dlouho naslouchat, v sekundách."
+        }
+      }
+    },
+    "upload_floorplan": {
+      "name": "Nahrát podklad mapy",
+      "description": "Uloží screenshot jako podklad mapy a volitelně k němu kalibraci. Obrázek zůstává v Home Assistantu a servíruje se na /api/philips_homerun/floorplan.",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Potřeba jen při více robotech."
+        },
+        "image": {
+          "name": "Obrázek (base64 nebo data URI)"
+        },
+        "calibration": {
+          "name": "Kalibrace (dva body: obrázek ↔ mapa robota, v procentech)"
+        },
+        "source": {
+          "name": "Popisek zdroje"
+        }
+      }
+    },
+    "remove_floorplan": {
+      "name": "Odebrat podklad mapy",
+      "description": "Smaže nahraný podklad; karta zase kreslí mapu robota.",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Potřeba jen při více robotech."
         }
       }
     }

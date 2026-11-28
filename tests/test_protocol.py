@@ -272,6 +272,111 @@ def test_device_merges_partial_status_packets() -> None:
     assert second == {"5": "smart", "8": 78}, second
 
 
+def test_dp_registry_covers_constants() -> None:
+    """Každý DP z const.py musí být v registry — jinak o něm nikdo nic neví."""
+    const = _load("const")
+    registry = _load("dp_registry")
+
+    constants = {
+        value
+        for name, value in vars(const).items()
+        if name.startswith("DP_") and isinstance(value, int)
+    }
+    documented = set(registry.DP_REGISTRY)
+    assert constants == documented, sorted(constants ^ documented)
+    for entry in registry.DP_REGISTRY.values():
+        assert entry.name, entry
+        assert entry.note, entry
+        assert entry.access in ("r", "rw"), entry
+        assert entry.verification in registry.VERIFICATIONS, entry
+
+
+def test_dp_registry_flags_undocumented() -> None:
+    """DP, který registry nezná, se musí objevit v diagnostice."""
+    registry = _load("dp_registry")
+    assert registry.unknown_dps({"5": "charging", "99": 1}) == [99]
+    assert registry.unknown_dps({"5": "charging", "8": 90}) == []
+    assert registry.get(5).verification is registry.Verification.VERIFIED
+    assert registry.get(41).verification is registry.Verification.UNKNOWN
+    counts = registry.summary()
+    assert sum(counts.values()) == len(registry.DP_REGISTRY), counts
+
+
+def test_capture_does_not_block_polling() -> None:
+    """Naslouchání na DP 15 nesmí držet zámek — jinak by zamrzl celý polling."""
+    import threading
+    import time
+
+    _load("const")
+    listening = threading.Event()
+    release = threading.Event()
+
+    class _FakeDevice:
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        def set_version(self, version):
+            pass
+
+        def set_socketTimeout(self, timeout):
+            pass
+
+        def set_socketPersistent(self, persistent):
+            pass
+
+        def status(self):
+            return {"dps": {"5": "charging"}}
+
+        def set_value(self, dp, value):
+            return {"dps": {"15": value}}
+
+        def receive(self):
+            listening.set()
+            release.wait(0.05)
+            return None
+
+        def close(self):
+            pass
+
+    fake = types.ModuleType("tinytuya")
+    fake.OutletDevice = _FakeDevice
+    saved = sys.modules.get("tinytuya")
+    sys.modules["tinytuya"] = fake
+    finished = threading.Event()
+    try:
+        device_module = _load("device")
+        device = device_module.HomerunDevice("192.0.2.1", "device", "key")
+
+        def _capture() -> None:
+            try:
+                device.capture_frames(0.6)
+            finally:
+                finished.set()
+
+        worker = threading.Thread(target=_capture, daemon=True)
+        worker.start()
+        assert listening.wait(1.0), "naslouchání vůbec nezačalo"
+
+        started = time.time()
+        dps = device.status()
+        elapsed = time.time() - started
+
+        release.set()
+        worker.join(3)
+    finally:
+        if saved is None:
+            sys.modules.pop("tinytuya", None)
+        else:
+            sys.modules["tinytuya"] = saved
+        # Modul device.py se načetl s falešným tinytuya; další test si musí
+        # načíst vlastní, jinak by dědil tuhle atrapu.
+        sys.modules.pop("homerun_test.device", None)
+
+    assert dps == {"5": "charging"}, dps
+    assert elapsed < 0.3, f"status() se zablokoval na {elapsed:.2f} s"
+    assert finished.is_set(), "naslouchání neskončilo"
+
+
 def main() -> int:
     tests = [value for name, value in sorted(globals().items()) if name.startswith("test_")]
     failures = 0

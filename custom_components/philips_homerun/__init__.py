@@ -20,7 +20,12 @@ from .map_view import async_register_map_view
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.VACUUM, Platform.SENSOR, Platform.IMAGE]
+PLATFORMS: list[Platform] = [
+    Platform.VACUUM,
+    Platform.SENSOR,
+    Platform.IMAGE,
+    Platform.BINARY_SENSOR,
+]
 
 SERVICE_CLEAN_ROOMS = "clean_rooms"
 SERVICE_CAPTURE_TEMPLATES = "capture_templates"
@@ -145,9 +150,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
     async def _capture_frames(call: ServiceCall) -> dict[str, Any]:
         coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))
-        frames = await hass.async_add_executor_job(
-            coordinator.device.capture_frames, call.data["duration"]
-        )
+        frames = await coordinator.async_capture_frames(call.data["duration"])
         _LOGGER.info("Zachyceno %s typů rámců", len(frames))
         return {"frames": frames}
 
@@ -218,6 +221,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         coordinator: HomerunCoordinator = entry.runtime_data
+        coordinator.async_cancel_tasks()
         await hass.async_add_executor_job(coordinator.device.close)
     return unloaded
 

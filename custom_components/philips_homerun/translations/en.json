@@ -92,20 +92,58 @@
           "sleep": "Sleeping"
         }
       },
-      "battery": { "name": "Battery" },
-      "cleaning_time": { "name": "Cleaning time" },
-      "cleaning_area": { "name": "Cleaned area" },
-      "total_area": { "name": "Total cleaned area" },
-      "total_count": { "name": "Cleaning runs" },
-      "total_time": { "name": "Total cleaning time" },
-      "side_brush": { "name": "Side brush lifetime" },
-      "roll_brush": { "name": "Roller brush lifetime" },
-      "filter": { "name": "Filter lifetime" },
-      "dust_cloth": { "name": "Mop lifetime" },
-      "fault": { "name": "Fault code" }
+      "battery": {
+        "name": "Battery"
+      },
+      "cleaning_time": {
+        "name": "Cleaning time"
+      },
+      "cleaning_area": {
+        "name": "Cleaned area"
+      },
+      "total_area": {
+        "name": "Total cleaned area"
+      },
+      "total_count": {
+        "name": "Cleaning runs"
+      },
+      "total_time": {
+        "name": "Total cleaning time"
+      },
+      "side_brush": {
+        "name": "Side brush lifetime"
+      },
+      "roll_brush": {
+        "name": "Roller brush lifetime"
+      },
+      "filter": {
+        "name": "Filter lifetime"
+      },
+      "dust_cloth": {
+        "name": "Mop lifetime"
+      },
+      "fault": {
+        "name": "Fault code"
+      },
+      "last_error": {
+        "name": "Last error"
+      },
+      "connection_failures": {
+        "name": "Connection failures"
+      },
+      "last_success": {
+        "name": "Last successful poll"
+      }
     },
     "image": {
-      "map": { "name": "Map" }
+      "map": {
+        "name": "Map"
+      }
+    },
+    "binary_sensor": {
+      "connection": {
+        "name": "Connection"
+      }
     }
   },
   "services": {
@@ -152,6 +190,49 @@
     "refresh_map": {
       "name": "Refresh map",
       "description": "Downloads the latest map from the Tuya cloud (requires cloud keys in the options).",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Only needed when you have more than one robot."
+        }
+      }
+    },
+    "capture_frames": {
+      "name": "Capture raw frames",
+      "description": "Listens to DP 15 and returns every distinct frame per command byte. Open the matching screen in the app while listening.",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Only needed when you have more than one robot."
+        },
+        "duration": {
+          "name": "Listening time",
+          "description": "How long to listen, in seconds."
+        }
+      }
+    },
+    "upload_floorplan": {
+      "name": "Upload map background",
+      "description": "Stores a screenshot as the map background and optionally its calibration. The picture is kept inside Home Assistant and served on /api/philips_homerun/floorplan.",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Only needed when you have more than one robot."
+        },
+        "image": {
+          "name": "Image (base64 or data URI)"
+        },
+        "calibration": {
+          "name": "Calibration (two points: image ↔ robot map, in percent)"
+        },
+        "source": {
+          "name": "Source label"
+        }
+      }
+    },
+    "remove_floorplan": {
+      "name": "Remove map background",
+      "description": "Deletes the uploaded background; the card draws the robot map again.",
       "fields": {
         "device_id": {
           "name": "Robot",

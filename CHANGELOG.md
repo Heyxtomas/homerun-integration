@@ -3,6 +3,37 @@
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
 verze se řídí [SemVer](https://semver.org/lang/cs/).
 
+## [0.4.0] — 2026-11-28
+
+### Opraveno
+
+- **Zachytávání rámců už nezmrazí integraci.** `capture_templates` a
+  `capture_frames` držely hlavní zámek spojení celou dobu naslouchání (až
+  hodinu), takže polling na něj čekal a entity zamrzly. Naslouchání teď otevírá
+  vlastní spojení a koordinátor po tu dobu polling přeskakuje — entity zůstanou
+  dostupné a po skončení se stav hned obnoví.
+- **Odložené úlohy se ruší při odpojení** (`async_cancel_tasks`) — naplánované
+  stažení mapy po úklidu už nepřežije reload integrace.
+- **Chybové logy nejsou spam:** první neúspěch a pak každý desátý; zbytek je
+  vidět v diagnostice.
+
+### Přidáno
+
+- **Diagnostika spojení:** `binary_sensor.<device>_connection` (CONNECTIVITY) a
+  volitelné `sensor.<device>_last_error`, `connection_failures`, `last_success`
+  (kategorie diagnostic, ve výchozím stavu vypnuté).
+- **`dp_registry.py`:** centrální registry všech DP s typem, přístupem,
+  jednotkou a stavem ověření (VERIFIED / EXPERIMENTAL / UNKNOWN). Test hlídá,
+  že žádný `DP_*` z `const.py` v registry nechybí.
+- **Diagnostika vypisuje** počty podle stavu ověření a DP, které robot posílá,
+  ale registry je nezná (`undocumented_in_state`) — vodítko pro další
+  reverzní inženýrství.
+- **Dokumentace:** `docs/PROTOCOL.md` (Tuya 3.5, rámce `AA 00 LEN CMD … CS`,
+  0x27/0x39/0x51/0x53), `docs/DP_REGISTRY.md`, `docs/COMPATIBILITY.md`
+  s maticí modelů a funkcí; README na ně odkazuje.
+- **Testy 16/16** (nově: registry pokrývá konstanty, nezdokumentované DP,
+  naslouchání neblokuje polling).
+
 ## [0.3.3] — 2026-11-28
 
 ### Přidáno

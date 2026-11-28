@@ -8,6 +8,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.redact import async_redact_data
 
+from . import dp_registry
 from .const import (
     CONF_CLIENT_ID,
     CONF_CLIENT_SECRET,
@@ -43,12 +44,25 @@ async def async_get_config_entry_diagnostics(
             "data": async_redact_data(dict(entry.data), TO_REDACT),
             "options": async_redact_data(dict(entry.options), TO_REDACT),
         },
-        "coordinator": {
+        "connection": {
             "last_update_success": coordinator.last_update_success,
             "last_exception": repr(coordinator.last_exception),
             "update_interval": str(coordinator.update_interval),
-            "status": coordinator.status,
-            "dps": dps,
+            "failures_in_a_row": coordinator.connection_failures,
+            "last_error": coordinator.last_error,
+            "last_success": (
+                coordinator.last_success.isoformat()
+                if coordinator.last_success
+                else None
+            ),
+            "capturing_frames": coordinator.capturing,
+        },
+        "coordinator": {"status": coordinator.status, "dps": dps},
+        # Registry DP: co robot posílá, ale integrace to zatím nezná, je vidět
+        # tady — je to vodítko pro další reverzní inženýrství, ne chyba.
+        "dp_registry": {
+            **dp_registry.summary(),
+            "undocumented_in_state": dp_registry.unknown_dps(dps),
         },
         "rooms": coordinator.rooms,
         "templates": sorted(coordinator.templates),

@@ -268,6 +268,33 @@ Room centres of the robot map are in the `rooms` attribute of the map entity
 `upload_floorplan` can also be called with `calibration` alone to re-calibrate
 the already uploaded picture.
 
+## Compatibility
+
+| Model | Status |
+| --- | --- |
+| Philips HomeRun 2000 XU2000/10 | **VERIFIED** — reference device |
+| Other HomeRun 2000 regional variants | **EXPERIMENTAL** — same Tuya profile assumed, untested |
+| HomeRun 3000 / 5000 / 7000, Aqua | **UNSUPPORTED** — different DP sets and maps |
+
+Feature-by-feature status (what is verified, experimental and unsupported) is
+in [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). Nothing is claimed verified
+without an observation on the robot itself.
+
+## Documentation
+
+| Document | Content |
+| --- | --- |
+| [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | Model and feature matrix, what “verified” required |
+| [docs/PROTOCOL.md](docs/PROTOCOL.md) | Tuya 3.5 transport, `AA 00 LEN CMD … CS` frames on DP 15, `0x27`/`0x39`/`0x51`/`0x53` |
+| [docs/DP_REGISTRY.md](docs/DP_REGISTRY.md) | Every data point with type, access, unit and verification status |
+
+The registry is also available at runtime: the integration diagnostics show
+counts per status and list any DP the robot sends that is not documented yet.
+
+Diagnostics entities are disabled by default except the connectivity sensor:
+`binary_sensor.<device>_connection`, plus `sensor.<device>_last_error`,
+`sensor.<device>_connection_failures` and `sensor.<device>_last_success`.
+
 ## Room templates
 
 The robot sends proprietary frames on DP 15: `0x51` (room configuration), `0x53`

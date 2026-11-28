@@ -11,7 +11,7 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import PERCENTAGE, UnitOfArea, UnitOfTime
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfArea, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -39,6 +39,13 @@ class HomerunSensorDescription(SensorEntityDescription):
     """Popis senzoru včetně DP, ze kterého se čte."""
 
     dp: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class HomerunDiagDescription(SensorEntityDescription):
+    """Diagnostický senzor — čte atribut koordinátora, ne DP."""
+
+    attr: str = ""
 
 
 SENSORS: tuple[HomerunSensorDescription, ...] = (
@@ -121,13 +128,45 @@ SENSORS: tuple[HomerunSensorDescription, ...] = (
 )
 
 
+# Diagnostika spojení: ve výchozím stavu vypnutá, ať UI nezaplavují technické
+# entity — zapínají se v nastavení entity, když je potřeba ladit.
+DIAGNOSTIC_SENSORS: tuple[HomerunDiagDescription, ...] = (
+    HomerunDiagDescription(
+        key="last_error",
+        attr="last_error",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        icon="mdi:alert-circle-outline",
+    ),
+    HomerunDiagDescription(
+        key="connection_failures",
+        attr="connection_failures",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        icon="mdi:lan-disconnect",
+    ),
+    HomerunDiagDescription(
+        key="last_success",
+        attr="last_success",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+        icon="mdi:clock-check-outline",
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     """Založí senzory robota."""
     coordinator: HomerunCoordinator = entry.runtime_data
     async_add_entities(
-        HomerunSensor(coordinator, description) for description in SENSORS
+        [
+            *(HomerunSensor(coordinator, description) for description in SENSORS),
+            *(HomerunDiagnosticSensor(coordinator, description) for description in DIAGNOSTIC_SENSORS),
+        ]
     )
 
 
@@ -154,3 +193,23 @@ class HomerunSensor(HomerunEntity, SensorEntity):
         if isinstance(value, (int, float, str)):
             return value
         return None
+
+
+class HomerunDiagnosticSensor(HomerunEntity, SensorEntity):
+    """Senzor, který čte stav spojení z koordinátora (ne z DP robota)."""
+
+    entity_description: HomerunDiagDescription
+
+    def __init__(
+        self, coordinator: HomerunCoordinator, description: HomerunDiagDescription
+    ) -> None:
+        """Inicializace senzoru."""
+        super().__init__(coordinator)
+        self.entity_description = description
+        self._attr_unique_id = f"{coordinator.device_id}_{description.key}"
+        self._attr_translation_key = description.key
+
+    @property
+    def native_value(self) -> int | float | str | None:
+        """Hodnota atributu koordinátora (čas, počet chyb, text chyby)."""
+        return getattr(self.coordinator, self.entity_description.attr, None)

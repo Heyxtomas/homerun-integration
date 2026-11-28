@@ -57,6 +57,18 @@ class HomerunDevice:
         if isinstance(packet, dict) and isinstance(packet.get("dps"), dict):
             self._dps.update(packet["dps"])
 
+    def _open_capture_device(self) -> tinytuya.OutletDevice:
+        """Uvolní trvalé spojení a otevře vlastní pro naslouchání.
+
+        Držet při naslouchání hlavní zámek by na minuty zablokovalo polling
+        (a s ním celou integraci), proto se spojení jen krátce zavře a rámce
+        poslouchá samostatné spojení. Polling se mezitím přeskakuje
+        (``HomerunCoordinator.capturing``).
+        """
+        with self._lock:
+            self.close()
+        return self._build(persistent=True)
+
     def close(self) -> None:
         if self._device is not None:
             try:
@@ -116,34 +128,33 @@ class HomerunDevice:
         """
         deadline = time.time() + seconds
         frames: dict[str, list[str]] = {}
-        with self._lock:
-            dev = self._build(persistent=True)
-            try:
-                dev.status()
-                dev.set_value(DP_COMMAND_TRANS, protocol.WAKE)
-                dev.set_value(DP_COMMAND_TRANS, protocol.SYNC)
-                while time.time() < deadline:
-                    packet = dev.receive()
-                    if not packet:
+        dev = self._open_capture_device()
+        try:
+            dev.status()
+            dev.set_value(DP_COMMAND_TRANS, protocol.WAKE)
+            dev.set_value(DP_COMMAND_TRANS, protocol.SYNC)
+            while time.time() < deadline:
+                packet = dev.receive()
+                if not packet:
+                    continue
+                if packet.get("Error"):
+                    _LOGGER.debug("receive() chyba: %s", packet)
+                    break
+                for dp, value in (packet.get("dps") or {}).items():
+                    if str(dp) != str(DP_COMMAND_TRANS):
                         continue
-                    if packet.get("Error"):
-                        _LOGGER.debug("receive() chyba: %s", packet)
-                        break
-                    for dp, value in (packet.get("dps") or {}).items():
-                        if str(dp) != str(DP_COMMAND_TRANS):
-                            continue
-                        for command, block_frame in protocol.iter_frames(
-                            protocol.decode_dp15(value)
-                        ):
-                            bucket = frames.setdefault(f"0x{command:02x}", [])
-                            hex_frame = block_frame.hex()
-                            if hex_frame not in bucket and len(bucket) < 40:
-                                bucket.append(hex_frame)
-            finally:
-                try:
-                    dev.close()
-                except Exception:  # noqa: BLE001
-                    pass
+                    for command, block_frame in protocol.iter_frames(
+                        protocol.decode_dp15(value)
+                    ):
+                        bucket = frames.setdefault(f"0x{command:02x}", [])
+                        hex_frame = block_frame.hex()
+                        if hex_frame not in bucket and len(bucket) < 40:
+                            bucket.append(hex_frame)
+        finally:
+            try:
+                dev.close()
+            except Exception:  # noqa: BLE001
+                pass
         return frames
 
     # ── zachycení šablon ───────────────────────────────────────────────────
@@ -151,32 +162,31 @@ class HomerunDevice:
         """Poslouchá DP 15 a vytáhne z něj šablony místností (0x51/0x53)."""
         deadline = time.time() + seconds
         templates: dict[str, str] = {}
-        with self._lock:
-            dev = self._build(persistent=True)
-            try:
-                dev.status()
-                dev.set_value(DP_COMMAND_TRANS, protocol.WAKE)
-                dev.set_value(DP_COMMAND_TRANS, protocol.SYNC)
-                while time.time() < deadline:
-                    packet = dev.receive()
-                    if not packet:
+        dev = self._open_capture_device()
+        try:
+            dev.status()
+            dev.set_value(DP_COMMAND_TRANS, protocol.WAKE)
+            dev.set_value(DP_COMMAND_TRANS, protocol.SYNC)
+            while time.time() < deadline:
+                packet = dev.receive()
+                if not packet:
+                    continue
+                if packet.get("Error"):
+                    _LOGGER.debug("receive() chyba: %s", packet)
+                    break
+                for dp, value in (packet.get("dps") or {}).items():
+                    if str(dp) != str(DP_COMMAND_TRANS):
                         continue
-                    if packet.get("Error"):
-                        _LOGGER.debug("receive() chyba: %s", packet)
-                        break
-                    for dp, value in (packet.get("dps") or {}).items():
-                        if str(dp) != str(DP_COMMAND_TRANS):
-                            continue
-                        raw = protocol.decode_dp15(value)
-                        if not raw:
-                            continue
-                        fresh = protocol.extract_templates(raw)
-                        if fresh:
-                            templates.update(fresh)
-                            _LOGGER.debug("Zachyceny šablony: %s", sorted(fresh))
-            finally:
-                try:
-                    dev.close()
-                except Exception:  # noqa: BLE001
-                    pass
+                    raw = protocol.decode_dp15(value)
+                    if not raw:
+                        continue
+                    fresh = protocol.extract_templates(raw)
+                    if fresh:
+                        templates.update(fresh)
+                        _LOGGER.debug("Zachyceny šablony: %s", sorted(fresh))
+        finally:
+            try:
+                dev.close()
+            except Exception:  # noqa: BLE001
+                pass
         return templates

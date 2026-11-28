@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from . import map as map_helper
 from . import protocol
@@ -71,6 +72,12 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.map_rooms: dict[int, dict[str, Any]] = {}
         self._last_status: str | None = None
         self._map_task: asyncio.Task | None = None
+        # Kolik zachytávání rámců právě běží — polling se po tu dobu přeskakuje.
+        self._capturing = 0
+        # Diagnostika spojení pro entitu a diagnostics.py.
+        self.last_error: str | None = None
+        self.last_success: datetime | None = None
+        self.connection_failures = 0
 
     # ── stav ───────────────────────────────────────────────────────────────
     @property
@@ -98,15 +105,38 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return (self.data or {}).get(str(DP_STATUS))
 
     @property
+    def capturing(self) -> bool:
+        """Probíhá zachytávání rámců na DP 15 (polling je pozastavený)."""
+        return self._capturing > 0
+
+    @property
     def cloud_configured(self) -> bool:
         return bool(self.entry.options.get(CONF_CLIENT_ID) and self.entry.options.get(CONF_CLIENT_SECRET))
 
     async def _async_update_data(self) -> dict[str, Any]:
+        # Během zachytávání rámců drží robot spojení pro naslouchání — polling
+        # by ho přerušil, takže vrátíme poslední stav. Entity tím nezšediví
+        # a na konci zachytávání se stav hned obnoví.
+        if self._capturing:
+            return dict(self.data or {})
+
         try:
             dps = await self.hass.async_add_executor_job(self.device.status)
         except Exception as err:  # noqa: BLE001
+            self.connection_failures += 1
+            self.last_error = str(err)
+            # Celý důvod každých 15 s je spam; první chyba a pak každá desátá.
+            if self.connection_failures == 1 or self.connection_failures % 10 == 0:
+                _LOGGER.warning(
+                    "Robot neodpovídá (%s× v řadě): %s",
+                    self.connection_failures,
+                    err,
+                )
             raise UpdateFailed(str(err)) from err
 
+        self.connection_failures = 0
+        self.last_error = None
+        self.last_success = dt_util.utcnow()
         await self._async_learn_templates(dps)
         self._schedule_map_refresh(dps.get(str(DP_STATUS)))
         return dps
@@ -139,6 +169,12 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_delayed_map_refresh(self) -> None:
         await asyncio.sleep(MAP_REFRESH_DELAY)
         await self.async_update_map()
+
+    def async_cancel_tasks(self) -> None:
+        """Zruší odložené úlohy při odpojení (např. stažení mapy po úklidu)."""
+        if self._map_task and not self._map_task.done():
+            self._map_task.cancel()
+        self._map_task = None
 
     # ── příkazy ────────────────────────────────────────────────────────────
     async def async_send_dps(self, values: dict[str, Any]) -> None:
@@ -188,12 +224,30 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def async_capture_templates(self, seconds: float) -> dict[str, str]:
         """Poslouchá robota a uloží nové šablony místností."""
-        found = await self.hass.async_add_executor_job(self.device.capture_templates, seconds)
+        self._capturing += 1
+        try:
+            found = await self.hass.async_add_executor_job(
+                self.device.capture_templates, seconds
+            )
+        finally:
+            self._capturing -= 1
+            await self.async_request_refresh()
         if found:
             new_options = dict(self.entry.options)
             new_options[CONF_ROOM_TEMPLATES] = {**self.templates, **found}
             self.hass.config_entries.async_update_entry(self.entry, options=new_options)
         return found
+
+    async def async_capture_frames(self, seconds: float) -> dict[str, list[str]]:
+        """Poslouchá DP 15 a vrátí zachycené rámce (vývoj zón a místností)."""
+        self._capturing += 1
+        try:
+            return await self.hass.async_add_executor_job(
+                self.device.capture_frames, seconds
+            )
+        finally:
+            self._capturing -= 1
+            await self.async_request_refresh()
 
     # ── mapa ───────────────────────────────────────────────────────────────
     async def async_update_map(self) -> bool:
