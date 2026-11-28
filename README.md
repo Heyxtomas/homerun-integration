@@ -312,6 +312,13 @@ a room) — a whole-house cleaning does not send them. You can capture them:
 
 Missing templates are reported by the `missing_templates` attribute and in diagnostics.
 
+> **Status (2026-11-28): blocked.** Capturing works — while the robot was cleaning,
+> DP 15 delivered `0x39`, `0x49`, `0x4d`, `0x53`, `0x55` and `0x57` frames — but the
+> robot has never emitted `0x51`, and the captured `0x53` payload does not match the
+> 12-byte block layout this integration assumes. Until more captures explain the real
+> format (see [docs/PROTOCOL.md](docs/PROTOCOL.md)), `clean_rooms` refuses to send a
+> guessed frame and the room tiles stay on their “templates missing” explanation.
+
 ## Troubleshooting
 
 | Problem | Fix |

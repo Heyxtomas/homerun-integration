@@ -32,8 +32,8 @@ Status words used across the repository:
 | Room geometry from the map (area, centre) | VERIFIED | `map.room_geometry`, `rooms` attribute |
 | Custom map background (screenshot upload) | VERIFIED | `floorplan.py`, `upload_floorplan` |
 | Room-name mapping | VERIFIED | options flow, `CONF_ROOMS` |
-| Room cleaning (`clean_rooms`, 0x51 templates) | **EXPERIMENTAL** | Frames are built and sent, but a template is only stored once the robot emits 0x51/0x53 — it does that only while the official app works with rooms. Without templates the call raises `missing_room_templates`. |
-| Room templates capture (`capture_templates`) | EXPERIMENTAL | Listens on DP 15; produced no frames unless the app opened room selection. |
+| Room cleaning (`clean_rooms`, 0x51 templates) | **UNSUPPORTED** | Blocked: the robot has never emitted a `0x51` frame, and the captured `0x53` does not match the assumed block layout (see [PROTOCOL.md](PROTOCOL.md)). Building a template from it would be a guess, so no room frame is sent. |
+| Room templates capture (`capture_templates`) | **EXPERIMENTAL** | Listening works (verified: 15 DP 15 packets, 45 frames in 90 s while cleaning), but nothing is extracted yet. |
 | Zone cleaning / virtual walls | **UNSUPPORTED** | Frame format not captured yet; no command is ever sent. |
 | Split / merge rooms | **UNSUPPORTED** | Same as zones. |
 | Robot position, dock position, cleaning path on the map | **UNSUPPORTED** | DP 14 exists but its format is not understood. |
