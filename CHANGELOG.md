@@ -3,6 +3,16 @@
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
 verze se řídí [SemVer](https://semver.org/lang/cs/).
 
+## [0.3.1] — 2026-11-28
+
+### Přidáno
+
+- Služba `capture_frames` (s odpovědí): naslouchá 30–3600 s na DP 15 a vrátí
+  všechny zachycené rámce po typech (`0x39`, `0x51`, `0x53`, …) jako hex.
+  Slouží k zachycení formátu pro úklid volné oblasti a pro rozdělení/sloučení
+  místností — ty robot posílá jen když v appce otevřeš výběr místnosti nebo
+  kreslení oblasti.
+
 ## [0.3.0] — 2026-11-28
 
 ### Přidáno

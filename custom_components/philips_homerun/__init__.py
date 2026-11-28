@@ -23,6 +23,7 @@ PLATFORMS: list[Platform] = [Platform.VACUUM, Platform.SENSOR, Platform.IMAGE]
 
 SERVICE_CLEAN_ROOMS = "clean_rooms"
 SERVICE_CAPTURE_TEMPLATES = "capture_templates"
+SERVICE_CAPTURE_FRAMES = "capture_frames"
 SERVICE_REFRESH_MAP = "refresh_map"
 
 ATTR_DEVICE_ID = "device_id"
@@ -51,6 +52,15 @@ SCHEMA_CAPTURE = vol.Schema(
 )
 
 SCHEMA_REFRESH = vol.Schema(SCHEMA_BASE)
+
+SCHEMA_CAPTURE_FRAMES = vol.Schema(
+    {
+        **SCHEMA_BASE,
+        vol.Optional("duration", default=300): vol.All(
+            vol.Coerce(int), vol.Range(min=30, max=3600)
+        ),
+    }
+)
 
 
 def _coordinator(
@@ -93,6 +103,14 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         _LOGGER.info("Zachyceno %s nových šablon místností", len(found))
         return {"templates": sorted(found)}
 
+    async def _capture_frames(call: ServiceCall) -> dict[str, Any]:
+        coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))
+        frames = await hass.async_add_executor_job(
+            coordinator.device.capture_frames, call.data["duration"]
+        )
+        _LOGGER.info("Zachyceno %s typů rámců", len(frames))
+        return {"frames": frames}
+
     async def _refresh_map(call: ServiceCall) -> None:
         coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))
         await coordinator.async_update_map()
@@ -105,6 +123,13 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         SERVICE_CAPTURE_TEMPLATES,
         _capture_templates,
         schema=SCHEMA_CAPTURE,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CAPTURE_FRAMES,
+        _capture_frames,
+        schema=SCHEMA_CAPTURE_FRAMES,
         supports_response=SupportsResponse.OPTIONAL,
     )
     hass.services.async_register(

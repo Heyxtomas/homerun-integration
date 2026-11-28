@@ -106,6 +106,46 @@ class HomerunDevice:
                 raise ConnectionError(f"Robot odmítl DP15: {result}")
             self._remember(result)
 
+    # ── zachycení rámců ───────────────────────────────────────────────────
+    def capture_frames(self, seconds: float) -> dict[str, list[str]]:
+        """Poslouchá DP 15 a vrátí všechny rámce po typech (pro vývoj zón).
+
+        Slouží k reverznímu inženýrství: když v appce otevřeš výběr místnosti
+        nebo kreslení oblasti, robot pošle rámce, ze kterých jde odvodit
+        formát pro úklid zón a rozdělení/sloučení místností.
+        """
+        deadline = time.time() + seconds
+        frames: dict[str, list[str]] = {}
+        with self._lock:
+            dev = self._build(persistent=True)
+            try:
+                dev.status()
+                dev.set_value(DP_COMMAND_TRANS, protocol.WAKE)
+                dev.set_value(DP_COMMAND_TRANS, protocol.SYNC)
+                while time.time() < deadline:
+                    packet = dev.receive()
+                    if not packet:
+                        continue
+                    if packet.get("Error"):
+                        _LOGGER.debug("receive() chyba: %s", packet)
+                        break
+                    for dp, value in (packet.get("dps") or {}).items():
+                        if str(dp) != str(DP_COMMAND_TRANS):
+                            continue
+                        for command, block_frame in protocol.iter_frames(
+                            protocol.decode_dp15(value)
+                        ):
+                            bucket = frames.setdefault(f"0x{command:02x}", [])
+                            hex_frame = block_frame.hex()
+                            if hex_frame not in bucket and len(bucket) < 40:
+                                bucket.append(hex_frame)
+            finally:
+                try:
+                    dev.close()
+                except Exception:  # noqa: BLE001
+                    pass
+        return frames
+
     # ── zachycení šablon ───────────────────────────────────────────────────
     def capture_templates(self, seconds: float) -> dict[str, str]:
         """Poslouchá DP 15 a vytáhne z něj šablony místností (0x51/0x53)."""

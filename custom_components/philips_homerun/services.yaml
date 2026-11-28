@@ -46,6 +46,21 @@ capture_templates:
           unit_of_measurement: s
           mode: box
 
+capture_frames:
+  fields:
+    device_id:
+      selector:
+        device:
+          integration: philips_homerun
+    duration:
+      default: 300
+      selector:
+        number:
+          min: 30
+          max: 3600
+          unit_of_measurement: s
+          mode: box
+
 refresh_map:
   fields:
     device_id:
