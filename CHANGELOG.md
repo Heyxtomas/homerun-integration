@@ -3,6 +3,21 @@
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
 verze se řídí [SemVer](https://semver.org/lang/cs/).
 
+## [0.3.3] — 2026-11-28
+
+### Přidáno
+
+- **Vlastní podklad mapy ze screenshotu** — služby `upload_floorplan`
+  (obrázek jako base64/data URI + volitelná kalibrace) a `remove_floorplan`.
+  Obrázek se ukládá do `.storage/philips_homerun/` uvnitř Home Assistantu, takže
+  není potřeba zapisovat do `/config/www` (na Umbrelu není SSH ani SMB).
+- **Stálá URL `/api/philips_homerun/floorplan`** (auth, `no-store`) vedle mapy
+  robota; podporované formáty PNG, JPEG, WebP a GIF do 8 MB.
+- **Atribut `floorplan` mapové entity** — `image_url`, `size`, `source`,
+  `calibration` a `bytes`. `None` znamená, že karta kreslí mapu z robota.
+- **Kalibrace na dvě místnosti** (obrázek ↔ mapa robota v procentech), aby
+dlaždice místností zůstaly na svých pokojích i na jiném půdorysu.
+
 ## [0.3.2] — 2026-11-28
 
 ### Přidáno

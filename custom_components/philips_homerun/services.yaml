@@ -67,3 +67,30 @@ refresh_map:
       selector:
         device:
           integration: philips_homerun
+
+upload_floorplan:
+  fields:
+    device_id:
+      selector:
+        device:
+          integration: philips_homerun
+    image:
+      example: "data:image/png;base64,iVBORw0KGgo…"
+      selector:
+        text:
+          multiline: true
+    calibration:
+      example: '[{"image": {"x": 18, "y": 42}, "map": {"x": 42.1, "y": 26.1}}, {"image": {"x": 74, "y": 63}, "map": {"x": 70.9, "y": 42.7}}]'
+      selector:
+        object:
+    source:
+      example: "screenshot appky Tuya"
+      selector:
+        text:
+
+remove_floorplan:
+  fields:
+    device_id:
+      selector:
+        device:
+          integration: philips_homerun

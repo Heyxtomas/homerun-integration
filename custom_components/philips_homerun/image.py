@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 
 from .coordinator import HomerunCoordinator
 from .entity import device_info
+from .floorplan import floorplan_info
 from .map_view import MAP_URL
 
 _LOGGER = logging.getLogger(__name__)
@@ -77,6 +78,9 @@ class HomerunMapImage(ImageEntity, CoordinatorEntity[HomerunCoordinator]):
             "templates": sorted(self.coordinator.templates),
             "templates_missing": missing,
             "templates_badge": "šablony chybí" if missing else None,
+            # Vlastní podklad mapy (nahraný screenshot půdorysu): None, když
+            # karta kreslí PNG z robota. Jinak URL obrázku a kalibrace.
+            "floorplan": floorplan_info(self.hass),
             "templates_hint": (
                 "Pro tuhle místnost zatím nejsou zachycené šablony, takže ji "
                 "robot neumí uklidit samostatně. Otevři v aplikaci Tuya výběr "

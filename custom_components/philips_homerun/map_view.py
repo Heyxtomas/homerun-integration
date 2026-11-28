@@ -15,6 +15,7 @@ from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 
+from . import floorplan
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,9 +50,31 @@ class HomerunMapView(HomeAssistantView):
         return web.Response(status=404, text="Integrace není načtená")
 
 
+class HomerunFloorplanView(HomeAssistantView):
+    """Vlastní podklad mapy (nahraný screenshot půdorysu) jako obrázek."""
+
+    url = floorplan.FLOORPLAN_URL
+    name = f"api:{DOMAIN}:floorplan"
+    requires_auth = True
+
+    async def get(self, request: web.Request, **kwargs: object) -> web.Response:
+        """Vydá uložený obrázek; bez nahraného podkladu vrací 404."""
+        hass: HomeAssistant = request.app["hass"]
+        stored = await floorplan.async_image(hass)
+        if stored is None:
+            return web.Response(status=404, text="Vlastní podklad mapy není nahraný")
+        body, content_type = stored
+        return web.Response(
+            body=body,
+            content_type=content_type,
+            headers={"Cache-Control": "no-store, max-age=0"},
+        )
+
+
 def async_register_map_view(hass: HomeAssistant) -> None:
-    """Zaregistruje view jednou pro celou doménu."""
+    """Zaregistruje mapové views jednou pro celou doménu."""
     if hass.data.get(_VIEW_FLAG):
         return
     hass.http.register_view(HomerunMapView())
+    hass.http.register_view(HomerunFloorplanView())
     hass.data[_VIEW_FLAG] = True

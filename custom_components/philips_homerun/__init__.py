@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
+from . import floorplan
 from .const import CONF_DEVICE_ID, DOMAIN
 from .coordinator import HomerunCoordinator
 from .map_view import async_register_map_view
@@ -25,6 +26,8 @@ SERVICE_CLEAN_ROOMS = "clean_rooms"
 SERVICE_CAPTURE_TEMPLATES = "capture_templates"
 SERVICE_CAPTURE_FRAMES = "capture_frames"
 SERVICE_REFRESH_MAP = "refresh_map"
+SERVICE_UPLOAD_FLOORPLAN = "upload_floorplan"
+SERVICE_REMOVE_FLOORPLAN = "remove_floorplan"
 
 ATTR_DEVICE_ID = "device_id"
 
@@ -52,6 +55,34 @@ SCHEMA_CAPTURE = vol.Schema(
 )
 
 SCHEMA_REFRESH = vol.Schema(SCHEMA_BASE)
+
+_CALIB_POINT = vol.Schema(
+    {
+        vol.Required("image"): vol.Schema(
+            {
+                vol.Required("x"): vol.Coerce(float),
+                vol.Required("y"): vol.Coerce(float),
+            }
+        ),
+        vol.Required("map"): vol.Schema(
+            {
+                vol.Required("x"): vol.Coerce(float),
+                vol.Required("y"): vol.Coerce(float),
+            }
+        ),
+    }
+)
+
+SCHEMA_UPLOAD_FLOORPLAN = vol.Schema(
+    {
+        **SCHEMA_BASE,
+        # base64 nebo celý data URI; obrázek se ukládá do .storage integrace.
+        vol.Optional("image"): cv.string,
+        # Dva referenční body: obrázek ↔ mapa robota, obojí v procentech.
+        vol.Optional("calibration"): vol.All(cv.ensure_list, [_CALIB_POINT]),
+        vol.Optional("source"): cv.string,
+    }
+)
 
 SCHEMA_CAPTURE_FRAMES = vol.Schema(
     {
@@ -84,9 +115,18 @@ def _coordinator(
     raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_loaded")
 
 
+def _refresh_map_entities(hass: HomeAssistant) -> None:
+    """Překreslí entity, aby atributy `floorplan` nezůstaly staré."""
+    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+        coordinator = entry.runtime_data
+        if isinstance(coordinator, HomerunCoordinator):
+            coordinator.async_update_listeners()
+
+
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     """Zaregistruje služby a mapovou URL jednou pro celou doménu."""
     async_register_map_view(hass)
+    await floorplan.async_load(hass)
 
     async def _clean_rooms(call: ServiceCall) -> None:
         coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))
@@ -115,6 +155,19 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))
         await coordinator.async_update_map()
 
+    async def _upload_floorplan(call: ServiceCall) -> None:
+        await floorplan.async_save(
+            hass,
+            image=call.data.get("image"),
+            calibration=call.data.get("calibration"),
+            source=call.data.get("source"),
+        )
+        _refresh_map_entities(hass)
+
+    async def _remove_floorplan(call: ServiceCall) -> None:
+        await floorplan.async_remove(hass)
+        _refresh_map_entities(hass)
+
     hass.services.async_register(
         DOMAIN, SERVICE_CLEAN_ROOMS, _clean_rooms, schema=SCHEMA_CLEAN_ROOMS
     )
@@ -134,6 +187,18 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     )
     hass.services.async_register(
         DOMAIN, SERVICE_REFRESH_MAP, _refresh_map, schema=SCHEMA_REFRESH
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_UPLOAD_FLOORPLAN,
+        _upload_floorplan,
+        schema=SCHEMA_UPLOAD_FLOORPLAN,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_REMOVE_FLOORPLAN,
+        _remove_floorplan,
+        schema=SCHEMA_REFRESH,
     )
     return True
 

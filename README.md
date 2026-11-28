@@ -140,6 +140,8 @@ The vacuum also exposes the attributes `status`, `mode`, `clean_time`,
 | `philips_homerun.clean_rooms` | Sends the stored templates for the selected rooms and starts cleaning. |
 | `philips_homerun.capture_templates` | Listens to DP 15 and stores room templates. Returns the new room IDs. |
 | `philips_homerun.refresh_map` | Downloads the map from the cloud. |
+| `philips_homerun.upload_floorplan` | Stores a custom map background (screenshot) and its calibration. |
+| `philips_homerun.remove_floorplan` | Deletes the custom map background. |
 
 All services accept an optional `device_id` (when you have more than one robot);
 `clean_rooms` also takes `suction` (1–4), `water` (0–3) and `passes` (1–3).
@@ -231,6 +233,40 @@ palette `0xFF` background,
 `0xF9` wall, `0xF4` free floor, `0x00/0x04/0x08/0x0C/0x10` rooms. If Tuya does not
 return a map, the integration only logs a warning and the entity stays without an
 image.
+
+### Custom map background (screenshot)
+
+`/config/www` does not have to be writable: `philips_homerun.upload_floorplan`
+stores the picture inside the integration (`.storage/philips_homerun/`) and
+serves it on the stable URL `/api/philips_homerun/floorplan` (auth, `no-store`).
+The map entity publishes it as the `floorplan` attribute — `image_url`, `size`,
+`source` and `calibration` — so a dashboard can switch its `picture-elements`
+background without touching the robot.
+
+Upload a screenshot (PNG, JPEG, WebP or GIF, up to 8 MB) together with the
+calibration: two reference points that say where a room sits in the picture
+versus in the robot map, both in percent. Without calibration the picture is
+used 1:1, which fits a cropped screenshot of the robot map.
+
+```yaml
+service: philips_homerun.upload_floorplan
+data:
+  image: "data:image/png;base64,iVBORw0KGgo…"   # base64 or a full data URI
+  calibration:
+    - image: {x: 18, y: 42}      # Bathroom centre on the screenshot
+      map: {x: 42.1, y: 26.1}    # Bathroom centre in the robot map
+    - image: {x: 74, y: 63}      # Hallway centre on the screenshot
+      map: {x: 70.9, y: 42.7}    # Hallway centre in the robot map
+  source: "Tuya app screenshot"
+
+# back to the PNG rendered from the robot map
+service: philips_homerun.remove_floorplan
+```
+
+Room centres of the robot map are in the `rooms` attribute of the map entity
+(`center_pct`), so the calibration only needs the positions in your picture.
+`upload_floorplan` can also be called with `calibration` alone to re-calibrate
+the already uploaded picture.
 
 ## Room templates
 
