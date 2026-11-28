@@ -1,17 +1,15 @@
 clean_rooms:
-  name: Úklid místností
-  description: Pošle robotovi šablony vybraných místností a spustí úklid.
   fields:
+    device_id:
+      selector:
+        device:
+          integration: philips_homerun
     rooms:
-      name: Místnosti
-      description: Seznam ID místností, např. [0, 3].
       required: true
       example: "[0, 3]"
       selector:
         object:
     suction:
-      name: Výkon
-      description: 1–4 (1 = tichý, 4 = maximální).
       example: 3
       selector:
         number:
@@ -19,8 +17,6 @@ clean_rooms:
           max: 4
           mode: box
     water:
-      name: Voda
-      description: 0–3 (0 = bez vytírání).
       example: 1
       selector:
         number:
@@ -28,8 +24,6 @@ clean_rooms:
           max: 3
           mode: box
     passes:
-      name: Průchody
-      description: Kolikrát má místnost projet (1–3).
       example: 1
       selector:
         number:
@@ -38,12 +32,12 @@ clean_rooms:
           mode: box
 
 capture_templates:
-  name: Zachytit šablony místností
-  description: Poslouchá DP 15 zadanou dobu a uloží šablony místností (0x51/0x53).
   fields:
+    device_id:
+      selector:
+        device:
+          integration: philips_homerun
     duration:
-      name: Doba poslechu
-      description: Sekundy, po které se mají rámce zachytávat.
       default: 300
       selector:
         number:
@@ -53,5 +47,8 @@ capture_templates:
           mode: box
 
 refresh_map:
-  name: Obnovit mapu
-  description: Stáhne aktuální mapu z Tuya cloudu (vyžaduje cloudové klíče v nastavení).
+  fields:
+    device_id:
+      selector:
+        device:
+          integration: philips_homerun

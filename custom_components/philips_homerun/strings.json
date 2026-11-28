@@ -2,36 +2,188 @@
   "config": {
     "step": {
       "user": {
-        "title": "Philips HomeRun 2000",
-        "description": "Zadejte IP adresu robota a lokální klíč (protocol 3.5).",
+        "title": "Add Philips HomeRun 2000",
+        "description": "Enter the robot's network details. The local key is available in the Tuya IoT platform or from the app's QR login.",
         "data": {
-          "host": "IP adresa",
+          "host": "IP address",
           "device_id": "Device ID",
           "local_key": "Local key",
-          "version": "Verze protokolu"
+          "version": "Protocol version"
+        },
+        "data_description": {
+          "device_id": "Tuya device ID of the robot; it also becomes the unique ID of this entry.",
+          "local_key": "Local key from the Tuya IoT platform.",
+          "version": "HomeRun 2000 uses Tuya protocol 3.5."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate Philips HomeRun 2000",
+        "description": "The robot at {host} no longer accepted the stored local key. Enter the current key.",
+        "data": {
+          "host": "IP address",
+          "device_id": "Device ID",
+          "local_key": "Local key",
+          "version": "Protocol version"
+        }
+      },
+      "reconfigure": {
+        "title": "Update Philips HomeRun 2000",
+        "description": "Change the IP address, local key or protocol version of the robot.",
+        "data": {
+          "host": "IP address",
+          "device_id": "Device ID",
+          "local_key": "Local key",
+          "version": "Protocol version"
         }
       }
     },
     "error": {
-      "cannot_connect": "Nepodařilo se připojit k robotovi. Zkontrolujte IP, klíč a verzi protokolu.",
-      "timeout": "Robot neodpověděl včas."
+      "cannot_connect": "Could not reach the robot. Check the IP address, the local key and the protocol version.",
+      "timeout": "The robot did not answer in time."
     },
     "abort": {
-      "already_configured": "Tento robot je už nakonfigurovaný."
+      "already_configured": "This robot is already configured.",
+      "unique_id_mismatch": "The device ID of this robot cannot be changed. Remove the entry and add it again instead.",
+      "reauth_successful": "Re-authentication was successful.",
+      "reconfigure_successful": "The robot settings were updated."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Nastavení robota",
-        "description": "Místnosti ve tvaru 0=Obývák, 1=Kuchyně. Cloudové klíče jsou volitelné — bez nich integrace neumí mapu.",
+        "title": "Philips HomeRun 2000 settings",
+        "description": "Rooms are entered as pairs, e.g. 0=Living room, 1=Kitchen. The cloud keys are optional and are only used to download the map.",
         "data": {
-          "rooms": "Místnosti",
+          "rooms": "Rooms",
           "cloud_client_id": "Tuya Access ID",
           "cloud_client_secret": "Tuya Access Secret",
-          "cloud_region": "Region cloudu"
+          "cloud_region": "Cloud region"
+        },
+        "data_description": {
+          "rooms": "Room IDs exactly as they appear in the Philips app, one pair per room, separated by commas.",
+          "cloud_client_id": "Optional. Needed only for the map image entity.",
+          "cloud_client_secret": "Optional. Needed only for the map image entity.",
+          "cloud_region": "Data centre your Tuya IoT project belongs to."
         }
       }
+    },
+    "error": {
+      "invalid_rooms": "No room could be read. Use the format 0=Living room, 1=Kitchen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "standby": "Standby",
+          "smart": "Full house cleaning",
+          "cleaning": "Cleaning",
+          "select_room": "Room cleaning",
+          "zone_clean": "Zone cleaning",
+          "part_clean": "Partial cleaning",
+          "paused": "Paused",
+          "goto_pos": "Driving to position",
+          "pos_arrived": "Position reached",
+          "pos_unarrive": "Position unreachable",
+          "goto_charge": "Returning to dock",
+          "charging": "Charging",
+          "charge_done": "Charge complete",
+          "sleep": "Sleeping"
+        }
+      },
+      "battery": { "name": "Battery" },
+      "cleaning_time": { "name": "Cleaning time" },
+      "cleaning_area": { "name": "Cleaned area" },
+      "total_area": { "name": "Total cleaned area" },
+      "total_count": { "name": "Cleaning runs" },
+      "total_time": { "name": "Total cleaning time" },
+      "side_brush": { "name": "Side brush lifetime" },
+      "roll_brush": { "name": "Roller brush lifetime" },
+      "filter": { "name": "Filter lifetime" },
+      "dust_cloth": { "name": "Mop lifetime" },
+      "fault": { "name": "Fault code" }
+    },
+    "image": {
+      "map": { "name": "Map" }
+    }
+  },
+  "services": {
+    "clean_rooms": {
+      "name": "Clean rooms",
+      "description": "Sends the stored room templates for the selected rooms and starts cleaning.",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Only needed when you have more than one robot."
+        },
+        "rooms": {
+          "name": "Rooms",
+          "description": "Room IDs from the options, e.g. [0, 3]."
+        },
+        "suction": {
+          "name": "Suction",
+          "description": "1 (quiet) to 4 (maximum)."
+        },
+        "water": {
+          "name": "Water",
+          "description": "0 (dry) to 3 (maximum)."
+        },
+        "passes": {
+          "name": "Passes",
+          "description": "How many times the robot should cross each room (1–3)."
+        }
+      }
+    },
+    "capture_templates": {
+      "name": "Capture room templates",
+      "description": "Listens to the robot for the given time and stores the room templates it sends (0x51/0x53 frames). Start a single-room cleaning in the app while listening.",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Only needed when you have more than one robot."
+        },
+        "duration": {
+          "name": "Listening time",
+          "description": "How long to listen, in seconds."
+        }
+      }
+    },
+    "refresh_map": {
+      "name": "Refresh map",
+      "description": "Downloads the latest map from the Tuya cloud (requires cloud keys in the options).",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Only needed when you have more than one robot."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Philips HomeRun 2000 is not loaded."
+    },
+    "unknown_device": {
+      "message": "No configured robot matches device_id {device_id}."
+    },
+    "no_rooms": {
+      "message": "No rooms were selected."
+    },
+    "missing_room_templates": {
+      "message": "No room template is stored for room(s) {rooms}. Run the capture_templates service while starting a single-room cleaning in the app."
+    },
+    "unknown_room": {
+      "message": "Room {room} is not defined in the integration options."
+    },
+    "unknown_command": {
+      "message": "Unknown command: {command}."
+    },
+    "unknown_fan_speed": {
+      "message": "Unknown fan speed: {speed}."
+    },
+    "invalid_params": {
+      "message": "Command parameters must be a dictionary."
     }
   }
 }

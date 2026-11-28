@@ -1,4 +1,4 @@
-"""Philips HomeRun 2000 — lokální integrace bez cloudu (cloud jen na mapu)."""
+"""Philips HomeRun 2000 — lokální integrace (cloud jen na mapu)."""
 
 from __future__ import annotations
 
@@ -9,10 +9,11 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN
+from .const import CONF_DEVICE_ID, DOMAIN
 from .coordinator import HomerunCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -23,31 +24,60 @@ SERVICE_CLEAN_ROOMS = "clean_rooms"
 SERVICE_CAPTURE_TEMPLATES = "capture_templates"
 SERVICE_REFRESH_MAP = "refresh_map"
 
+ATTR_DEVICE_ID = "device_id"
+
+SCHEMA_BASE = {
+    vol.Optional(ATTR_DEVICE_ID): cv.string,
+}
+
 SCHEMA_CLEAN_ROOMS = vol.Schema(
     {
-        vol.Required("rooms"): vol.All(vol.Coerce(list), [vol.Coerce(int)]),
-        vol.Optional("suction"): vol.Coerce(int),
-        vol.Optional("water"): vol.Coerce(int),
-        vol.Optional("passes"): vol.Coerce(int),
+        **SCHEMA_BASE,
+        vol.Required("rooms"): vol.All(cv.ensure_list, [vol.Coerce(int)]),
+        vol.Optional("suction"): vol.All(vol.Coerce(int), vol.Range(min=1, max=4)),
+        vol.Optional("water"): vol.All(vol.Coerce(int), vol.Range(min=0, max=3)),
+        vol.Optional("passes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3)),
     }
 )
 
-SCHEMA_CAPTURE = vol.Schema({vol.Optional("duration", default=300): vol.Coerce(int)})
-SCHEMA_REFRESH = vol.Schema({})
+SCHEMA_CAPTURE = vol.Schema(
+    {
+        **SCHEMA_BASE,
+        vol.Optional("duration", default=300): vol.All(
+            vol.Coerce(int), vol.Range(min=30, max=3600)
+        ),
+    }
+)
+
+SCHEMA_REFRESH = vol.Schema(SCHEMA_BASE)
+
+
+def _coordinator(
+    hass: HomeAssistant, device_id: str | None = None
+) -> HomerunCoordinator:
+    """Najde načteného koordinátora; při více robotech podle ``device_id``."""
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if device_id:
+        for entry in entries:
+            if entry.data.get(CONF_DEVICE_ID) == device_id:
+                return entry.runtime_data
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="unknown_device",
+            translation_placeholders={"device_id": device_id},
+        )
+    for entry in entries:
+        coordinator = entry.runtime_data
+        if isinstance(coordinator, HomerunCoordinator):
+            return coordinator
+    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="not_loaded")
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Registruje služby jednou pro celou doménu."""
-
-    async def _coordinator() -> HomerunCoordinator:
-        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
-            coordinator = getattr(entry, "runtime_data", None)
-            if isinstance(coordinator, HomerunCoordinator):
-                return coordinator
-        raise HomeAssistantError("Integrace Philips HomeRun není načtená")
+    """Zaregistruje služby jednou pro celou doménu."""
 
     async def _clean_rooms(call: ServiceCall) -> None:
-        coordinator = await _coordinator()
+        coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))
         await coordinator.async_clean_rooms(
             call.data["rooms"],
             suction=call.data.get("suction"),
@@ -55,24 +85,34 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             passes=call.data.get("passes"),
         )
 
-    async def _capture_templates(call: ServiceCall) -> None:
-        coordinator = await _coordinator()
+    async def _capture_templates(call: ServiceCall) -> dict[str, list[str]]:
+        coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))
         found = await coordinator.async_capture_templates(call.data["duration"])
         _LOGGER.info("Zachyceno %s nových šablon místností", len(found))
+        return {"templates": sorted(found)}
 
     async def _refresh_map(call: ServiceCall) -> None:
-        coordinator = await _coordinator()
+        coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))
         await coordinator.async_update_map()
 
-    hass.services.async_register(DOMAIN, SERVICE_CLEAN_ROOMS, _clean_rooms, schema=SCHEMA_CLEAN_ROOMS)
     hass.services.async_register(
-        DOMAIN, SERVICE_CAPTURE_TEMPLATES, _capture_templates, schema=SCHEMA_CAPTURE
+        DOMAIN, SERVICE_CLEAN_ROOMS, _clean_rooms, schema=SCHEMA_CLEAN_ROOMS
     )
-    hass.services.async_register(DOMAIN, SERVICE_REFRESH_MAP, _refresh_map, schema=SCHEMA_REFRESH)
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CAPTURE_TEMPLATES,
+        _capture_templates,
+        schema=SCHEMA_CAPTURE,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_REFRESH_MAP, _refresh_map, schema=SCHEMA_REFRESH
+    )
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Načte robota a jeho platformy."""
     coordinator = HomerunCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
@@ -82,12 +122,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Odpojí platformy a zavře lokální socket."""
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         coordinator: HomerunCoordinator = entry.runtime_data
-        coordinator.device.close()
+        await hass.async_add_executor_job(coordinator.device.close)
     return unloaded
 
 
 async def _async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Změna options (místnosti, cloud) → znovu načíst integraci."""
     await hass.config_entries.async_reload(entry.entry_id)

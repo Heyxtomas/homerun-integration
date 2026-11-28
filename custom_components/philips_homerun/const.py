@@ -5,6 +5,8 @@ from __future__ import annotations
 from typing import Final
 
 DOMAIN: Final = "philips_homerun"
+MANUFACTURER: Final = "Philips"
+MODEL: Final = "HomeRun 2000 (XU2000)"
 
 CONF_DEVICE_ID: Final = "device_id"
 CONF_LOCAL_KEY: Final = "local_key"
@@ -69,3 +71,21 @@ STATUS_DOCKED: Final = ("charging", "charge_done")
 
 FAN_SPEEDS: Final = {"low": "gentle", "medium": "normal", "high": "strong"}
 FAN_SPEEDS_REVERSE: Final = {v: k for k, v in FAN_SPEEDS.items()}
+
+# Hodnoty DP 5, které integrace zná — používají se jako options senzoru stavu.
+STATUS_VALUES: Final = (
+    "standby",
+    "smart",
+    "cleaning",
+    "select_room",
+    "zone_clean",
+    "part_clean",
+    "paused",
+    "goto_pos",
+    "pos_arrived",
+    "pos_unarrive",
+    "goto_charge",
+    "charging",
+    "charge_done",
+    "sleep",
+)

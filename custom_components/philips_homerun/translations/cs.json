@@ -2,8 +2,33 @@
   "config": {
     "step": {
       "user": {
-        "title": "Philips HomeRun 2000",
-        "description": "Zadejte IP adresu robota a lokální klíč (protokol 3.5).",
+        "title": "Přidat Philips HomeRun 2000",
+        "description": "Zadejte síťové údaje robota. Local key najdete v Tuya IoT platformě nebo v QR přihlášení appky.",
+        "data": {
+          "host": "IP adresa",
+          "device_id": "Device ID",
+          "local_key": "Local key",
+          "version": "Verze protokolu"
+        },
+        "data_description": {
+          "device_id": "Tuya device ID robota; zároveň slouží jako unique ID této položky.",
+          "local_key": "Local key z Tuya IoT platformy.",
+          "version": "HomeRun 2000 používá Tuya protokol 3.5."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Znovu ověřit Philips HomeRun 2000",
+        "description": "Robot na adrese {host} už nepřijal uložený local key. Zadejte aktuální klíč.",
+        "data": {
+          "host": "IP adresa",
+          "device_id": "Device ID",
+          "local_key": "Local key",
+          "version": "Verze protokolu"
+        }
+      },
+      "reconfigure": {
+        "title": "Upravit Philips HomeRun 2000",
+        "description": "Změňte IP adresu, local key nebo verzi protokolu robota.",
         "data": {
           "host": "IP adresa",
           "device_id": "Device ID",
@@ -13,25 +38,152 @@
       }
     },
     "error": {
-      "cannot_connect": "Nepodařilo se připojit k robotovi. Zkontrolujte IP, klíč a verzi protokolu.",
+      "cannot_connect": "Nepodařilo se připojit k robotovi. Zkontrolujte IP adresu, local key a verzi protokolu.",
       "timeout": "Robot neodpověděl včas."
     },
     "abort": {
-      "already_configured": "Tento robot je už nakonfigurovaný."
+      "already_configured": "Tento robot je už nakonfigurovaný.",
+      "unique_id_mismatch": "Device ID robota nelze změnit. Odeberte položku a přidejte ji znovu.",
+      "reauth_successful": "Opětovné ověření proběhlo úspěšně.",
+      "reconfigure_successful": "Nastavení robota bylo uloženo."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Nastavení robota",
-        "description": "Místnosti ve tvaru 0=Obývák, 1=Kuchyně. Cloudové klíče jsou volitelné — bez nich integrace neumí mapu.",
+        "title": "Nastavení Philips HomeRun 2000",
+        "description": "Místnosti se zadávají ve dvojicích, např. 0=Obývák, 1=Kuchyně. Cloudové klíče jsou volitelné a slouží jen ke stažení mapy.",
         "data": {
           "rooms": "Místnosti",
           "cloud_client_id": "Tuya Access ID",
           "cloud_client_secret": "Tuya Access Secret",
           "cloud_region": "Region cloudu"
+        },
+        "data_description": {
+          "rooms": "ID místností přesně jako v appce Philips, jedna dvojice na místnost, oddělené čárkou.",
+          "cloud_client_id": "Volitelné. Potřebné jen pro entitu s mapou.",
+          "cloud_client_secret": "Volitelné. Potřebné jen pro entitu s mapou.",
+          "cloud_region": "Datové centrum, ve kterém máte Tuya IoT projekt."
         }
       }
+    },
+    "error": {
+      "invalid_rooms": "Nepodařilo se přečíst žádnou místnost. Použijte tvar 0=Obývák, 1=Kuchyně."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "status": {
+        "name": "Stav",
+        "state": {
+          "standby": "V klidu",
+          "smart": "Úklid celého domu",
+          "cleaning": "Uklízí",
+          "select_room": "Úklid místností",
+          "zone_clean": "Zónový úklid",
+          "part_clean": "Částečný úklid",
+          "paused": "Pozastaveno",
+          "goto_pos": "Jede na místo",
+          "pos_arrived": "Na místě",
+          "pos_unarrive": "Na místo nelze dojet",
+          "goto_charge": "Jede do stanice",
+          "charging": "Nabíjí",
+          "charge_done": "Nabito",
+          "sleep": "Spí"
+        }
+      },
+      "battery": { "name": "Baterie" },
+      "cleaning_time": { "name": "Doba úklidu" },
+      "cleaning_area": { "name": "Uklizená plocha" },
+      "total_area": { "name": "Celková uklizená plocha" },
+      "total_count": { "name": "Počet úklidů" },
+      "total_time": { "name": "Celkový čas úklidu" },
+      "side_brush": { "name": "Životnost bočního kartáče" },
+      "roll_brush": { "name": "Životnost rotačního kartáče" },
+      "filter": { "name": "Životnost filtru" },
+      "dust_cloth": { "name": "Životnost mopu" },
+      "fault": { "name": "Chybový kód" }
+    },
+    "image": {
+      "map": { "name": "Mapa" }
+    }
+  },
+  "services": {
+    "clean_rooms": {
+      "name": "Úklid místností",
+      "description": "Pošle robotovi uložené šablony vybraných místností a spustí úklid.",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Potřebné jen při více robotech."
+        },
+        "rooms": {
+          "name": "Místnosti",
+          "description": "ID místností z nastavení, např. [0, 3]."
+        },
+        "suction": {
+          "name": "Výkon",
+          "description": "1 (tichý) až 4 (maximální)."
+        },
+        "water": {
+          "name": "Voda",
+          "description": "0 (nasucho) až 3 (maximum)."
+        },
+        "passes": {
+          "name": "Průchody",
+          "description": "Kolikrát má robot místnost projet (1–3)."
+        }
+      }
+    },
+    "capture_templates": {
+      "name": "Zachytit šablony místností",
+      "description": "Poslouchá robota zadanou dobu a uloží šablony místností, které pošle (rámce 0x51/0x53). Během poslechu spusťte v appce úklid jedné místnosti.",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Potřebné jen při více robotech."
+        },
+        "duration": {
+          "name": "Doba poslechu",
+          "description": "Jak dlouho poslouchat, v sekundách."
+        }
+      }
+    },
+    "refresh_map": {
+      "name": "Obnovit mapu",
+      "description": "Stáhne aktuální mapu z Tuya cloudu (vyžaduje cloudové klíče v nastavení).",
+      "fields": {
+        "device_id": {
+          "name": "Robot",
+          "description": "Potřebné jen při více robotech."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Integrace Philips HomeRun 2000 není načtená."
+    },
+    "unknown_device": {
+      "message": "Žádný nakonfigurovaný robot neodpovídá device_id {device_id}."
+    },
+    "no_rooms": {
+      "message": "Nebyla vybrána žádná místnost."
+    },
+    "missing_room_templates": {
+      "message": "Pro místnosti {rooms} chybí šablona. Spusťte službu capture_templates a v appce zároveň úklid jedné místnosti."
+    },
+    "unknown_room": {
+      "message": "Místnost {room} není v nastavení integrace."
+    },
+    "unknown_command": {
+      "message": "Neznámý příkaz: {command}."
+    },
+    "unknown_fan_speed": {
+      "message": "Neznámý výkon: {speed}."
+    },
+    "invalid_params": {
+      "message": "Parametry příkazu musí být slovník."
     }
   }
 }

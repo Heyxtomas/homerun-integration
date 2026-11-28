@@ -1,0 +1,21 @@
+{
+  "entity": {
+    "sensor": {
+      "status": { "default": "mdi:robot-vacuum-variant" },
+      "total_count": { "default": "mdi:counter" },
+      "side_brush": { "default": "mdi:rotate-3d-variant" },
+      "roll_brush": { "default": "mdi:brush" },
+      "filter": { "default": "mdi:air-filter" },
+      "dust_cloth": { "default": "mdi:water" },
+      "fault": { "default": "mdi:alert-circle-outline" }
+    },
+    "image": {
+      "map": { "default": "mdi:floor-plan" }
+    }
+  },
+  "services": {
+    "clean_rooms": { "service": "mdi:floor-plan" },
+    "capture_templates": { "service": "mdi:record-rec" },
+    "refresh_map": { "service": "mdi:map-marker-path" }
+  }
+}

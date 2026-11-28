@@ -1,0 +1,33 @@
+# Changelog
+
+Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
+verze se řídí [SemVer](https://semver.org/lang/cs/).
+
+## [0.2.0] — 2026-11-28
+
+### Přidáno
+
+- Diagnostika (`Stáhnout diagnostiku`) s redigovaným local key, cloudovými klíči
+  a šablonami místností.
+- Reautentizace a *Znovu nakonfigurovat* (změna IP, klíče, verze protokolu).
+- Senzor `Stav` jako přeložený enum (14 stavů robota).
+- Služby berou volitelný `device_id`, `capture_templates` vrací seznam nových ID.
+- Překlady entit, služeb a chyb do angličtiny a češtiny, `icons.json`,
+  `quality_scale.yaml` (bronze), lokální brand ikona.
+- CI workflow s `hassfest` a HACS validací.
+
+### Změněno
+
+- Entity používají `has_entity_name` a `translation_key`, název zařízení je
+  název položky integrace, atributy vysavače jsou anglicky (`status`, `mode`, …).
+- Mapová entita správně kombinuje `ImageEntity` a `CoordinatorEntity`.
+- Chybové stavy jsou `HomeAssistantError` s překladem místo `ValueError`.
+- Manifest: `integration_type`, `iot_class`, `quality_scale`, `loggers`,
+  odkazy na dokumentaci a issue tracker.
+
+## [0.1.0] — 2026-11-27
+
+### Přidáno
+
+- První verze: lokální ovládání robota (Tuya 3.5), 11 senzorů, úklid místností
+  přes DP 15, učení šablon místností, mapa z Tuya cloudu jako PNG.

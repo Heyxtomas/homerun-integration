@@ -9,6 +9,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from . import map as map_helper
@@ -27,6 +28,7 @@ from .const import (
     DEFAULT_VERSION,
     DOMAIN,
     DP_ACTIVATE,
+    DP_CHARGE,
     DP_COMMAND,
     DP_COMMAND_TRANS,
     DP_PAUSE,
@@ -70,12 +72,24 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     # ── stav ───────────────────────────────────────────────────────────────
     @property
+    def device_id(self) -> str:
+        """Tuya device ID — unique_id všech entit i klíč zařízení."""
+        return self.entry.data[CONF_DEVICE_ID]
+
+    @property
     def rooms(self) -> dict[str, str]:
+        """Místnosti z options: ``{"0": "Obývák"}``."""
         return self.entry.options.get(CONF_ROOMS, {})
 
     @property
     def templates(self) -> dict[str, str]:
+        """Zachycené šablony místností (hex rámce 0x51)."""
         return self.entry.options.get(CONF_ROOM_TEMPLATES, {})
+
+    @property
+    def missing_templates(self) -> list[str]:
+        """Místnosti z options, pro které zatím chybí šablona."""
+        return sorted(set(self.rooms) - set(self.templates))
 
     @property
     def status(self) -> str | None:
@@ -139,7 +153,7 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self.async_send_dps({str(DP_PAUSE): True})
 
     async def async_return_to_base(self) -> None:
-        await self.async_send_dps({"3": True})
+        await self.async_send_dps({str(DP_CHARGE): True})
 
     async def async_clean_rooms(
         self,
@@ -149,6 +163,19 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         water: int | None = None,
         passes: int | None = None,
     ) -> None:
+        if not room_ids:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="no_rooms"
+            )
+        missing = sorted(
+            str(room) for room in room_ids if str(room) not in self.templates
+        )
+        if missing:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="missing_room_templates",
+                translation_placeholders={"rooms": ", ".join(missing)},
+            )
         payloads = protocol.build_room_sequence(
             room_ids, self.templates, suction=suction, water=water, passes=passes
         )
