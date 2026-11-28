@@ -181,6 +181,23 @@ def test_decode_without_lz4_library() -> None:
     assert grid == payload
 
 
+def test_decode_ignores_bogus_size_field() -> None:
+    """Pole [10] hlavičky bývá menší než grid — decode ho nesmí použít jako limit."""
+    _load("const")
+    map_helper = _load("map")
+
+    width, height = 2, 2
+    payload = bytes([0xFF, 0xF4, 0x00, 0x00]) + bytes([5]) + b"Kuchy"
+    block = bytes([len(payload) << 4]) + payload
+    header = [0, 0, width, height, 0, 0, 5, 0, 0, 0, 10, len(block)]
+    raw = b"".join(struct.pack(">H", value) for value in header) + block
+
+    grid, decoded_w, decoded_h, section = map_helper.decode(raw)
+    assert (decoded_w, decoded_h) == (width, height)
+    assert grid == payload[:4], grid.hex()
+    assert section == payload[4:], section
+
+
 def test_device_merges_partial_status_packets() -> None:
     """Během úklidu robot posílá jen změněné DP — HomerunDevice je musí slévat."""
     _load("const")

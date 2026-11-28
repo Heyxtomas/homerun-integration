@@ -3,8 +3,12 @@
 Formát mapového souboru (ověřeno na HomeRun 2000):
 
 * hlavička 24 B = 12 × big-endian uint16, kde [2] = šířka, [3] = výška,
-  [6] = rozlišení v cm, [10] = velikost po dekompresi, [11] = délka LZ4 bloku
+  [6] = rozlišení v cm, [11] = délka LZ4 bloku
 * dál LZ4 blok: ``width × height`` bajtů gridu + sekce s místnostmi
+
+Pole [10] hlavičky vypadá jako velikost po dekompresi, ale u novějších map
+neodpovídá (bývá menší než samotný grid), takže se podle něj nedekóduje —
+velikost gridu se bere z rozměrů a zbytek je sekce s místnostmi.
 
 Hodnoty gridu: 0xFF pozadí, 0xF9 zeď, 0xF4 volná plocha,
 0x00/0x04/0x08/0x0C/0x10 = místnosti.
@@ -160,13 +164,13 @@ def lz4_block_decompress(data: bytes, uncompressed_size: int = 0) -> bytes:
     return bytes(out)
 
 
-def _decompress(blob: bytes, size: int) -> bytes:
-    """Použije knihovnu `lz4`, když je dostupná, jinak pure-Python dekodér."""
-    try:
-        import lz4.block  # noqa: PLC0415 — volitelné, jen když je nainstalované
-    except ImportError:
-        return lz4_block_decompress(blob, size)
-    return lz4.block.decompress(blob, uncompressed_size=size)
+def _decompress(blob: bytes, size: int = 0) -> bytes:
+    """Rozbalí LZ4 blok pure-Python dekodérem.
+
+    ``size`` je jen volitelná kontrola; výsledná velikost není v hlavičce
+    spolehlivě uložená, protože za gridem následuje ještě sekce s místnostmi.
+    """
+    return lz4_block_decompress(blob, size)
 
 
 def decode(raw: bytes) -> tuple[bytes, int, int, bytes]:
@@ -175,12 +179,12 @@ def decode(raw: bytes) -> tuple[bytes, int, int, bytes]:
         raise ValueError("Mapový soubor je příliš krátký")
     fields = [struct.unpack(">H", raw[i : i + 2])[0] for i in range(0, 24, 2)]
     width, height = fields[2], fields[3]
-    total, compressed = fields[10], fields[11]
+    compressed = fields[11]
     if not width or not height:
         raise ValueError(f"Neplatné rozměry mapy {width}×{height}")
     area = width * height
     blob = raw[24 : 24 + compressed]
-    decoded = _decompress(blob, total or area)
+    decoded = _decompress(blob)
     grid = decoded[:area]
     if len(grid) < area:
         raise ValueError(f"Grid má {len(grid)} B, čekáno {area}")

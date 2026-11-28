@@ -3,6 +3,16 @@
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
 verze se řídí [SemVer](https://semver.org/lang/cs/).
 
+## [0.2.4] — 2026-11-28
+
+### Opraveno
+
+- Mapa se z Tuya cloudu stahuje, ale nešla dekódovat: pole `[10]` hlavičky
+  (domnělá velikost po dekompresi) bývá menší než samotný grid + sekce
+  s místnostmi, takže dekodér hlásil `LZ4 blok má … B, čekáno …` a entita
+  zůstala `unknown`. Dekodér teď velikost nebere z hlavičky, ale z rozměrů
+  mapy a zbytku bloku. Pokryto testem `test_decode_ignores_bogus_size_field`.
+
 ## [0.2.3] — 2026-11-28
 
 ### Opraveno
