@@ -3,6 +3,15 @@
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
 verze se řídí [SemVer](https://semver.org/lang/cs/).
 
+## [0.2.1] — 2026-11-28
+
+### Opraveno
+
+- Integrace se odmítala načíst na Pythonu 3.14: HA nemá wheel pro `lz4` a jeho
+  kompilace ze zdroje selhala (`RequirementsNotFound: lz4>=4.3.3`). Dekodér mapy
+  má nově pure-Python fallback a `lz4` už není v `requirements`; `Pillow` je
+  součástí Home Assistant, takže se také nedeklaruje.
+
 ## [0.2.0] — 2026-11-28
 
 ### Přidáno

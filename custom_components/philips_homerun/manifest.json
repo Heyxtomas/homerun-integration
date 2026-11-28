@@ -9,6 +9,6 @@
   "issue_tracker": "https://github.com/Heyxtomas/homerun-integration/issues",
   "loggers": ["philips_homerun"],
   "quality_scale": "bronze",
-  "requirements": ["tinytuya==1.20.0", "lz4>=4.3.3", "Pillow>=10.0.0"],
-  "version": "0.2.0"
+  "requirements": ["tinytuya==1.20.0"],
+  "version": "0.2.1"
 }

@@ -211,7 +211,9 @@ Every download updates `image_last_updated`, so the dashboard card refreshes by
 itself — no cache-buster in the URL.
 
 The map is read from the cloud (`realtime-map`, falling back to `list` +
-`download`), then decoded: 24-byte header, LZ4 block, palette `0xFF` background,
+`download`), then decoded: 24-byte header, LZ4 block (the decoder falls back to pure
+Python when the `lz4` wheel is not available, so no native dependency is required),
+palette `0xFF` background,
 `0xF9` wall, `0xF4` free floor, `0x00/0x04/0x08/0x0C/0x10` rooms. If Tuya does not
 return a map, the integration only logs a warning and the entity stays without an
 image.

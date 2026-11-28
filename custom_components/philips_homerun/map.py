@@ -101,10 +101,76 @@ def fetch_layout(
 
 
 # ── dekódování ─────────────────────────────────────────────────────────────
+def lz4_block_decompress(data: bytes, uncompressed_size: int = 0) -> bytes:
+    """Rozbalí LZ4 blok čistě v Pythonu (bez nativní knihovny).
+
+    Home Assistant běží na Pythonu 3.14, pro který zatím nejsou wheels `lz4`,
+    takže se dekodér musí obejít i bez něj.
+    """
+    out = bytearray()
+    index = 0
+    length = len(data)
+    while index < length:
+        token = data[index]
+        index += 1
+
+        literals = token >> 4
+        if literals == 15:
+            while index < length:
+                extra = data[index]
+                index += 1
+                literals += extra
+                if extra != 255:
+                    break
+        if literals:
+            out += data[index : index + literals]
+            index += literals
+
+        if index >= length:
+            break
+        if index + 2 > length:
+            raise ValueError("LZ4 blok je poškozený (chybí offset)")
+
+        offset = data[index] | (data[index + 1] << 8)
+        index += 2
+        if offset == 0 or offset > len(out):
+            raise ValueError(f"LZ4 blok má neplatný offset {offset}")
+
+        match = token & 0x0F
+        if match == 15:
+            while index < length:
+                extra = data[index]
+                index += 1
+                match += extra
+                if extra != 255:
+                    break
+        match += 4
+
+        start = len(out) - offset
+        if offset >= match:
+            out += out[start : start + match]
+        else:
+            for position in range(match):
+                out.append(out[start + position])
+
+    if uncompressed_size and len(out) != uncompressed_size:
+        raise ValueError(
+            f"LZ4 blok má {len(out)} B, čekáno {uncompressed_size}"
+        )
+    return bytes(out)
+
+
+def _decompress(blob: bytes, size: int) -> bytes:
+    """Použije knihovnu `lz4`, když je dostupná, jinak pure-Python dekodér."""
+    try:
+        import lz4.block  # noqa: PLC0415 — volitelné, jen když je nainstalované
+    except ImportError:
+        return lz4_block_decompress(blob, size)
+    return lz4.block.decompress(blob, uncompressed_size=size)
+
+
 def decode(raw: bytes) -> tuple[bytes, int, int, bytes]:
     """Vrátí ``(grid, width, height, room_section)``."""
-    import lz4.block
-
     if len(raw) < 24:
         raise ValueError("Mapový soubor je příliš krátký")
     fields = [struct.unpack(">H", raw[i : i + 2])[0] for i in range(0, 24, 2)]
@@ -114,7 +180,7 @@ def decode(raw: bytes) -> tuple[bytes, int, int, bytes]:
         raise ValueError(f"Neplatné rozměry mapy {width}×{height}")
     area = width * height
     blob = raw[24 : 24 + compressed]
-    decoded = lz4.block.decompress(blob, uncompressed_size=total or area)
+    decoded = _decompress(blob, total or area)
     grid = decoded[:area]
     if len(grid) < area:
         raise ValueError(f"Grid má {len(grid)} B, čekáno {area}")

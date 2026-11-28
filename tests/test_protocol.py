@@ -126,6 +126,61 @@ def test_map_decode_and_render() -> None:
     assert image.size == (width * 4, height * 4)
 
 
+def test_lz4_block_decoder_overlap() -> None:
+    """Pure-Python dekodér musí zvládnout i překrývající se match."""
+    _load("const")
+    map_helper = _load("map")
+
+    # literál "abc", pak match s offsetem 3 a délkou 4 (překryv) → "abcabca"
+    block = bytes([0x30]) + b"abc" + bytes([0x03, 0x00])
+    assert map_helper.lz4_block_decompress(block, 7) == b"abcabca"
+
+
+def test_lz4_block_matches_library() -> None:
+    """Fallback musí dát stejný výsledek jako knihovna lz4."""
+    import importlib.util
+
+    if importlib.util.find_spec("lz4") is None:
+        print("     (lz4 není nainstalované, přeskakuji srovnání)")
+        return
+
+    import lz4.block
+
+    _load("const")
+    map_helper = _load("map")
+
+    payload = bytes(range(256)) * 40 + b"konec" * 100
+    compressed = lz4.block.compress(payload, store_size=False)
+    assert map_helper.lz4_block_decompress(compressed, len(payload)) == payload
+
+
+def test_decode_without_lz4_library() -> None:
+    """Mapa se musí dekódovat i v prostředí bez knihovny lz4 (HA na Pythonu 3.14)."""
+    import struct
+
+    _load("const")
+    map_helper = _load("map")
+
+    width, height = 2, 2
+    payload = bytes([0xFF, 0xF4, 0x00, 0x00])
+    block = bytes([len(payload) << 4]) + payload
+    header = [0, 0, width, height, 0, 0, 5, 0, 0, 0, len(payload), len(block)]
+    raw = b"".join(struct.pack(">H", value) for value in header) + block
+
+    saved = sys.modules.get("lz4")
+    sys.modules["lz4"] = None  # donutí import lz4.block selhat
+    try:
+        grid, decoded_w, decoded_h, _section = map_helper.decode(raw)
+    finally:
+        if saved is None:
+            sys.modules.pop("lz4", None)
+        else:
+            sys.modules["lz4"] = saved
+
+    assert (decoded_w, decoded_h) == (width, height)
+    assert grid == payload
+
+
 def main() -> int:
     tests = [value for name, value in sorted(globals().items()) if name.startswith("test_")]
     failures = 0
