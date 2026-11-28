@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 import tinytuya
@@ -34,6 +35,8 @@ class HomerunDevice:
         # Poslední známé DP. Robot během úklidu posílá jen změněné hodnoty,
         # takže samotný paket nestačí — sléváme ho s tímto stavem.
         self._dps: dict[str, Any] = {}
+        # Souhrn posledního naslouchání na DP 15 (počty paketů, chyb, reconnectů).
+        self.last_capture: dict[str, Any] | None = None
 
     # ── spojení ────────────────────────────────────────────────────────────
     def _build(self, persistent: bool) -> tinytuya.OutletDevice:
@@ -119,74 +122,121 @@ class HomerunDevice:
             self._remember(result)
 
     # ── zachycení rámců ───────────────────────────────────────────────────
-    def capture_frames(self, seconds: float) -> dict[str, list[str]]:
-        """Poslouchá DP 15 a vrátí všechny rámce po typech (pro vývoj zón).
+    def _start_listening(self, dev: tinytuya.OutletDevice) -> None:
+        """Uvede spojení do stavu, kdy robot posílá rámce na DP 15."""
+        dev.status()
+        dev.set_value(DP_COMMAND_TRANS, protocol.WAKE)
+        dev.set_value(DP_COMMAND_TRANS, protocol.SYNC)
 
-        Slouží k reverznímu inženýrství: když v appce otevřeš výběr místnosti
-        nebo kreslení oblasti, robot pošle rámce, ze kterých jde odvodit
-        formát pro úklid zón a rozdělení/sloučení místností.
+    def _listen_dp15(
+        self, seconds: float, handle: Callable[[int, bytes], None]
+    ) -> dict[str, Any]:
+        """Naslouchá DP 15 a každý rámec předá do ``handle(command, frame)``.
+
+        Robot občas pošle payload, který tinytuya neumí rozparsovat
+        (``Unexpected Payload from Device``, Err 904) — dřív naslouchání po
+        půl minutě ukončil a rámce se ztratily. Teď se socket zavře, znovu
+        otevře a naslouchá se dál až do vypršení času.
         """
         deadline = time.time() + seconds
-        frames: dict[str, list[str]] = {}
+        stats: dict[str, Any] = {
+            "packets": 0,
+            "frames": 0,
+            "errors": 0,
+            "reconnects": 0,
+            "seconds": round(seconds, 1),
+        }
         dev = self._open_capture_device()
         try:
-            dev.status()
-            dev.set_value(DP_COMMAND_TRANS, protocol.WAKE)
-            dev.set_value(DP_COMMAND_TRANS, protocol.SYNC)
-            while time.time() < deadline:
-                packet = dev.receive()
-                if not packet:
-                    continue
-                if packet.get("Error"):
-                    _LOGGER.debug("receive() chyba: %s", packet)
-                    break
-                for dp, value in (packet.get("dps") or {}).items():
-                    if str(dp) != str(DP_COMMAND_TRANS):
-                        continue
-                    for command, block_frame in protocol.iter_frames(
-                        protocol.decode_dp15(value)
-                    ):
-                        bucket = frames.setdefault(f"0x{command:02x}", [])
-                        hex_frame = block_frame.hex()
-                        if hex_frame not in bucket and len(bucket) < 40:
-                            bucket.append(hex_frame)
-        finally:
             try:
-                dev.close()
-            except Exception:  # noqa: BLE001
-                pass
-        return frames
-
-    # ── zachycení šablon ───────────────────────────────────────────────────
-    def capture_templates(self, seconds: float) -> dict[str, str]:
-        """Poslouchá DP 15 a vytáhne z něj šablony místností (0x51/0x53)."""
-        deadline = time.time() + seconds
-        templates: dict[str, str] = {}
-        dev = self._open_capture_device()
-        try:
-            dev.status()
-            dev.set_value(DP_COMMAND_TRANS, protocol.WAKE)
-            dev.set_value(DP_COMMAND_TRANS, protocol.SYNC)
+                self._start_listening(dev)
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Úvodní sekvence selhala: %s", err)
             while time.time() < deadline:
-                packet = dev.receive()
+                try:
+                    packet = dev.receive()
+                except Exception as err:  # noqa: BLE001
+                    packet = {"Error": str(err)}
                 if not packet:
                     continue
                 if packet.get("Error"):
+                    stats["errors"] += 1
                     _LOGGER.debug("receive() chyba: %s", packet)
-                    break
+                    try:
+                        dev.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    if time.time() >= deadline:
+                        break
+                    dev = self._build(persistent=True)
+                    stats["reconnects"] += 1
+                    try:
+                        self._start_listening(dev)
+                    except Exception as err:  # noqa: BLE001
+                        _LOGGER.debug("Obnovení naslouchání selhalo: %s", err)
+                        time.sleep(0.5)
+                    continue
                 for dp, value in (packet.get("dps") or {}).items():
                     if str(dp) != str(DP_COMMAND_TRANS):
                         continue
                     raw = protocol.decode_dp15(value)
                     if not raw:
                         continue
-                    fresh = protocol.extract_templates(raw)
-                    if fresh:
-                        templates.update(fresh)
-                        _LOGGER.debug("Zachyceny šablony: %s", sorted(fresh))
+                    stats["packets"] += 1
+                    for command, block_frame in protocol.iter_frames(raw):
+                        stats["frames"] += 1
+                        handle(command, block_frame)
         finally:
             try:
                 dev.close()
             except Exception:  # noqa: BLE001
                 pass
+        self.last_capture = stats
+        _LOGGER.info(
+            "Naslouchání DP 15 skončilo: %s paketů, %s rámců, %s chyb, %s reconnectů",
+            stats["packets"],
+            stats["frames"],
+            stats["errors"],
+            stats["reconnects"],
+        )
+        return stats
+
+    def capture_frames(self, seconds: float) -> dict[str, Any]:
+        """Poslouchá DP 15 a vrátí všechny rámce po typech (pro vývoj zón).
+
+        Slouží k reverznímu inženýrství: když v appce otevřeš výběr místnosti
+        nebo kreslení oblasti, robot pošle rámce, ze kterých jde odvodit
+        formát pro úklid zón a rozdělení/sloučení místností.
+        """
+        frames: dict[str, list[str]] = {}
+
+        def handle(command: int, block_frame: bytes) -> None:
+            bucket = frames.setdefault(f"0x{command:02x}", [])
+            hex_frame = block_frame.hex()
+            if hex_frame not in bucket and len(bucket) < 40:
+                bucket.append(hex_frame)
+
+        stats = self._listen_dp15(seconds, handle)
+        if self.last_capture is not None:
+            self.last_capture["kinds"] = {
+                key: len(value) for key, value in frames.items()
+            }
+        return {"frames": frames, **stats}
+
+    # ── zachycení šablon ───────────────────────────────────────────────────
+    def capture_templates(self, seconds: float) -> dict[str, str]:
+        """Poslouchá DP 15 a vytáhne z něj šablony místností (0x51/0x53)."""
+        templates: dict[str, str] = {}
+
+        def handle(command: int, block_frame: bytes) -> None:
+            if command not in (protocol.CMD_ROOM_CONFIG, protocol.CMD_ROOM_REPORT):
+                return
+            fresh = protocol.extract_templates(block_frame)
+            if fresh:
+                templates.update(fresh)
+                _LOGGER.debug("Zachyceny šablony: %s", sorted(fresh))
+
+        self._listen_dp15(seconds, handle)
+        if self.last_capture is not None:
+            self.last_capture["templates"] = sorted(templates)
         return templates

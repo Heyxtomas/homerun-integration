@@ -3,6 +3,20 @@
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
 verze se řídí [SemVer](https://semver.org/lang/cs/).
 
+## [0.4.1] — 2026-11-28
+
+### Opraveno
+
+- **Naslouchání na DP 15 už nekončí po ~30 s.** Robot pošle payload, který
+  tinytuya neumí rozparsovat (`Unexpected Payload from Device`, Err 904) a stará
+  smyčka kvůli tomu naslouchání ukončila — u pětiminutového zachytávání šablon
+  tak reálně běželo jen půl minuty. Teď se socket zavře, znovu otevře a naslouchá
+  se dál až do vypršení času; chyby se jen počítají.
+- **Služba `capture_templates` vrací i `capture`:** počet DP 15 paketů, rámců,
+  chyb a reconnectů. „0 šablon“ tak jde odlišit od „robot nic neposlal“.
+  Stejný souhrn je v diagnostice (`connection.last_capture`) a v odpovědi
+  `capture_frames`.
+
 ## [0.4.0] — 2026-11-28
 
 ### Opraveno

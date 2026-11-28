@@ -142,11 +142,16 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             passes=call.data.get("passes"),
         )
 
-    async def _capture_templates(call: ServiceCall) -> dict[str, list[str]]:
+    async def _capture_templates(call: ServiceCall) -> dict[str, Any]:
         coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))
         found = await coordinator.async_capture_templates(call.data["duration"])
         _LOGGER.info("Zachyceno %s nových šablon místností", len(found))
-        return {"templates": sorted(found)}
+        return {
+            "templates": sorted(found),
+            # Co robot během naslouchání poslal — bez toho se „0 šablon“
+            # nedá odlišit od „robot nic neposlal“.
+            "capture": coordinator.device.last_capture,
+        }
 
     async def _capture_frames(call: ServiceCall) -> dict[str, Any]:
         coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))

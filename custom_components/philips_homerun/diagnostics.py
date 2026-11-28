@@ -56,6 +56,7 @@ async def async_get_config_entry_diagnostics(
                 else None
             ),
             "capturing_frames": coordinator.capturing,
+            "last_capture": coordinator.device.last_capture,
         },
         "coordinator": {"status": coordinator.status, "dps": dps},
         # Registry DP: co robot posílá, ale integrace to zatím nezná, je vidět

@@ -272,6 +272,66 @@ def test_device_merges_partial_status_packets() -> None:
     assert second == {"5": "smart", "8": 78}, second
 
 
+def test_capture_survives_bad_payload() -> None:
+    """Err 904 ('Unexpected Payload') nesmí ukončit naslouchání před rámcem."""
+    _load("const")
+
+    block = bytes([1]) + bytes([0x05, 0x00, 0xAA, 0xBB, 0x01, 0x03, 0x02, 0x01, 0x00])
+    frame = protocol.frame(0x51, [0x01, 0x01] + list(block))
+    good = base64.b64encode(frame).decode()
+
+    class _FakeDevice:
+        queue = [
+            {"Error": "Unexpected Payload from Device", "Err": "904"},
+            {"dps": {"15": good}},
+        ]
+
+        def __init__(self, *args, **kwargs) -> None:
+            pass
+
+        def set_version(self, version):
+            pass
+
+        def set_socketTimeout(self, timeout):
+            pass
+
+        def set_socketPersistent(self, persistent):
+            pass
+
+        def status(self):
+            return {"dps": {"5": "charging"}}
+
+        def set_value(self, dp, value):
+            return {"dps": {"15": value}}
+
+        def receive(self):
+            return _FakeDevice.queue.pop(0) if _FakeDevice.queue else None
+
+        def close(self):
+            pass
+
+    fake = types.ModuleType("tinytuya")
+    fake.OutletDevice = _FakeDevice
+    saved = sys.modules.get("tinytuya")
+    sys.modules["tinytuya"] = fake
+    try:
+        device_module = _load("device")
+        device = device_module.HomerunDevice("192.0.2.1", "device", "key")
+        templates = device.capture_templates(0.5)
+        stats = device.last_capture or {}
+    finally:
+        if saved is None:
+            sys.modules.pop("tinytuya", None)
+        else:
+            sys.modules["tinytuya"] = saved
+        sys.modules.pop("homerun_test.device", None)
+
+    assert sorted(templates) == ["1"], templates
+    assert stats.get("errors") == 1, stats
+    assert stats.get("reconnects") == 1, stats
+    assert stats.get("packets") == 1, stats
+
+
 def test_dp_registry_covers_constants() -> None:
     """Každý DP z const.py musí být v registry — jinak o něm nikdo nic neví."""
     const = _load("const")
