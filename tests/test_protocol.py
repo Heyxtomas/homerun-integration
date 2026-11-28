@@ -181,6 +181,32 @@ def test_decode_without_lz4_library() -> None:
     assert grid == payload
 
 
+def test_map_info_and_room_geometry() -> None:
+    """Z hlavičky a gridu musí jít spočítat plochy a středy místností."""
+    _load("const")
+    map_helper = _load("map")
+
+    width, height = 4, 3
+    grid = bytes([0xFF, 0xF4, 0x00, 0x00, 0xF4, 0xF4, 0x04, 0x04, 0xFF, 0xFF, 0xFF, 0xFF])
+    payload = grid + bytes([6]) + b"Kuchyn"
+    # literál delší než 15 bajtů: token 0xF0 + (délka - 15) + data
+    block = bytes([0xF0, len(payload) - 15]) + payload
+    header = [0, 0, width, height, 0, 0, 50, 0, 0, 0, len(payload), len(block)]
+    raw = b"".join(struct.pack(">H", value) for value in header) + block
+
+    info = map_helper.map_info(raw)
+    assert (info["width"], info["height"], info["cell_cm"]) == (4, 3, 50), info
+
+    rooms = map_helper.room_geometry(raw)
+    assert sorted(rooms) == [0, 1], sorted(rooms)
+    first = rooms[0]
+    assert first["cells"] == 2, first
+    assert first["area_m2"] == 0.5, first  # 2 buňky po 50 cm = 0,5 m²
+    assert first["bbox_cells"] == {"x": 2, "y": 0, "w": 2, "h": 1}, first
+    assert first["center_pct"] == {"x": 62.5, "y": 0.0}, first
+    assert first["name"] == "Kuchyn", first
+
+
 def test_decode_ignores_bogus_size_field() -> None:
     """Pole [10] hlavičky bývá menší než grid — decode ho nesmí použít jako limit."""
     _load("const")

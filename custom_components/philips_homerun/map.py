@@ -207,6 +207,68 @@ def room_names(section: bytes) -> dict[int, str]:
     return names
 
 
+def header_fields(raw: bytes) -> list[int]:
+    """Dvanáct ``uint16`` hodnot hlavičky mapového souboru."""
+    if len(raw) < 24:
+        raise ValueError("Mapový soubor je příliš krátký")
+    return [struct.unpack(">H", raw[i : i + 2])[0] for i in range(0, 24, 2)]
+
+
+def map_info(raw: bytes) -> dict[str, int]:
+    """Rozměry mapy a rozlišení jedné buňky v centimetrech."""
+    fields = header_fields(raw)
+    return {
+        "width": fields[2],
+        "height": fields[3],
+        "cell_cm": fields[6],
+        "compressed": fields[11],
+    }
+
+
+def room_geometry(raw: bytes) -> dict[int, dict[str, object]]:
+    """Spočítá geometrii místností z mapy — podklad pro klikací mapu v HA.
+
+    Vrací pro každou místnost počet buněk, plochu v m², rámeček v buňkách
+i v procentech obrázku a střed v procentech (ten se používá pro umístění
+    tlačítka/štítku na kartě).
+    """
+    grid, width, height, section = decode(raw)
+    cell_cm = header_fields(raw)[6] or 5
+    names = room_names(section)
+    geometry: dict[int, dict[str, object]] = {}
+    for value in ROOM_CELLS:
+        index = CELL_TO_ROOM[value]
+        cells = [(i % width, i // width) for i, cell in enumerate(grid) if cell == value]
+        if not cells:
+            continue
+        xs = [x for x, _ in cells]
+        ys = [y for _, y in cells]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        geometry[index] = {
+            "name": names.get(index, ""),
+            "cells": len(cells),
+            "area_m2": round(len(cells) * (cell_cm / 100) ** 2, 1),
+            "bbox_cells": {
+                "x": min_x,
+                "y": min_y,
+                "w": max_x - min_x + 1,
+                "h": max_y - min_y + 1,
+            },
+            "bbox_pct": {
+                "x": round(min_x / width * 100, 1),
+                "y": round(min_y / height * 100, 1),
+                "w": round((max_x - min_x + 1) / width * 100, 1),
+                "h": round((max_y - min_y + 1) / height * 100, 1),
+            },
+            "center_pct": {
+                "x": round(sum(xs) / len(xs) / width * 100, 1),
+                "y": round(sum(ys) / len(ys) / height * 100, 1),
+            },
+        }
+    return geometry
+
+
 def render_map(raw: bytes, scale: int = 4) -> bytes | None:
     """Převede mapový soubor na PNG."""
     from PIL import Image, ImageDraw

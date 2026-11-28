@@ -15,6 +15,7 @@ from homeassistant.helpers import config_validation as cv
 
 from .const import CONF_DEVICE_ID, DOMAIN
 from .coordinator import HomerunCoordinator
+from .map_view import async_register_map_view
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -74,7 +75,8 @@ def _coordinator(
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Zaregistruje služby jednou pro celou doménu."""
+    """Zaregistruje služby a mapovou URL jednou pro celou doménu."""
+    async_register_map_view(hass)
 
     async def _clean_rooms(call: ServiceCall) -> None:
         coordinator = _coordinator(hass, call.data.get(ATTR_DEVICE_ID))

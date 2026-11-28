@@ -3,6 +3,24 @@
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/),
 verze se řídí [SemVer](https://semver.org/lang/cs/).
 
+## [0.3.0] — 2026-11-28
+
+### Přidáno
+
+- **Geometrie místností z mapy** (`map.room_geometry`): počet buněk, plocha
+  v m², rámeček v buňkách i v procentech obrázku a střed v procentech.
+  Mapová entita je vystavuje v atributu `rooms` (s názvy z options) spolu
+  s `map_info` (rozměry mapy a rozlišení buňky) — na tom stojí klikací mapa
+  v dashboardu.
+- **Stabilní URL mapy** `/api/philips_homerun/map` (`map_view.py`, pouze pro
+  přihlášené, `Cache-Control: no-store`), takže `picture-elements` nemusí
+  řešit token ani cache-buster a vždy ukáže poslední mapu.
+
+### Změněno
+
+- `decode()` už velikost gridu nebere z hlavičky (viz 0.2.4), takže mapa
+  z aktuálního firmwaru projde i se sekcí místností.
+
 ## [0.2.4] — 2026-11-28
 
 ### Opraveno

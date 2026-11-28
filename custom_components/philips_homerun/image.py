@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 
 from .coordinator import HomerunCoordinator
 from .entity import device_info
+from .map_view import MAP_URL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,6 +57,11 @@ class HomerunMapImage(ImageEntity, CoordinatorEntity[HomerunCoordinator]):
         return {
             "downloaded_at": self.coordinator.map_updated_at,
             "cloud_configured": self.coordinator.cloud_configured,
+            # Stálá URL bez tokenu a bez cache — na ni míří picture-elements karta.
+            "image_url": MAP_URL,
+            "map_info": self.coordinator.map_info,
+            # Geometrie místností (střed a rámeček v %) pro klikací mapu.
+            "rooms": self.coordinator.rooms_geometry,
         }
 
     async def async_image(self) -> bytes | None:

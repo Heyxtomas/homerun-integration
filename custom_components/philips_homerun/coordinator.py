@@ -67,6 +67,8 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.map_png: bytes | None = None
         self.map_updated_at: float | None = None
+        self.map_info: dict[str, Any] = {}
+        self.map_rooms: dict[int, dict[str, Any]] = {}
         self._last_status: str | None = None
         self._map_task: asyncio.Task | None = None
 
@@ -199,7 +201,9 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Cloud není nakonfigurovaný — mapa se nestahuje")
             return False
         try:
-            png, updated_at = await self.hass.async_add_executor_job(self._fetch_map)
+            png, updated_at, info, rooms = await self.hass.async_add_executor_job(
+                self._fetch_map
+            )
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Stažení mapy selhalo: %s", err)
             return False
@@ -207,10 +211,14 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return False
         self.map_png = png
         self.map_updated_at = updated_at
+        self.map_info = info
+        self.map_rooms = rooms
         self.async_update_listeners()
         return True
 
-    def _fetch_map(self) -> tuple[bytes | None, float]:
+    def _fetch_map(
+        self,
+    ) -> tuple[bytes | None, float, dict[str, Any], dict[int, dict[str, Any]]]:
         import time
 
         raw_layout = map_helper.fetch_layout(
@@ -220,5 +228,23 @@ class HomerunCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             region=self.entry.options.get(CONF_REGION, DEFAULT_REGION),
         )
         if not raw_layout:
-            return None, 0.0
-        return map_helper.render_map(raw_layout), time.time()
+            return None, 0.0, {}, {}
+        return (
+            map_helper.render_map(raw_layout),
+            time.time(),
+            map_helper.map_info(raw_layout),
+            map_helper.room_geometry(raw_layout),
+        )
+
+    @property
+    def rooms_geometry(self) -> list[dict[str, Any]]:
+        """Místnosti z mapy s názvy z options — podklad pro klikací mapu."""
+        labels = self.rooms
+        return [
+            {
+                **data,
+                "id": room_id,
+                "name": labels.get(str(room_id)) or data.get("name") or f"Místnost {room_id}",
+            }
+            for room_id, data in sorted(self.map_rooms.items())
+        ]
