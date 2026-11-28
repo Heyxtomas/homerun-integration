@@ -6,124 +6,129 @@
 [![GitHub Release](https://img.shields.io/github/v/release/omerozcan/homerun-integration?display_name=tag)](https://github.com/omerozcan/homerun-integration/releases)
 [![License](https://img.shields.io/github/license/omerozcan/homerun-integration)](LICENSE)
 
-Lokální integrace pro robota **Philips HomeRun 2000 (XU2000)**. Ovládání, stav,
-senzory i úklid konkrétních místností jdou přímo po LAN přes Tuya protokol 3.5.
-Cloud se používá **jen na mapu** a jen když zadáte vlastní Tuya IoT klíče.
+A local integration for the **Philips HomeRun 2000 (XU2000)** robot vacuum. Control,
+state, sensors and per-room cleaning all run entirely over your LAN using the Tuya
+3.5 protocol. The cloud is used **only for the map**, and only when you provide your
+own Tuya IoT credentials.
 
-> **Stav:** 0.2.0 — integrace běží lokálně, mapa se stahuje z cloudu. Šablony
-> místností se učí z rámců robota (viz [Šablony místností](#šablony-místností)).
-> Dekodér mapy je ověřený na syntetických datech, na reálném souboru robota zatím ne.
+> **Status:** 0.2.0 — the integration runs locally; the map is downloaded from the
+> cloud. Room templates are learned from the robot's own frames (see
+> [Room templates](#room-templates)). The map decoder is verified on synthetic
+> data, not yet on a real map file from the robot.
 
-## Obsah
+## Contents
 
-- [Funkce](#funkce)
-- [Požadavky](#požadavky)
-- [Instalace](#instalace)
-- [Konfigurace](#konfigurace)
-- [Entity](#entity)
-- [Služby](#služby)
-- [Příklady automatizací](#příklady-automatizací)
-- [Mapa](#mapa)
-- [Šablony místností](#šablony-místností)
-- [Řešení problémů](#řešení-problémů)
-- [Omezení](#omezení)
-- [Vývoj](#vývoj)
-- [Licence](#licence)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Entities](#entities)
+- [Services](#services)
+- [Automation examples](#automation-examples)
+- [Map](#map)
+- [Room templates](#room-templates)
+- [Troubleshooting](#troubleshooting)
+- [Limitations](#limitations)
+- [Development](#development)
+- [License](#license)
 
-## Funkce
+## Features
 
-| Funkce | Zdroj | Poznámka |
+| Feature | Source | Notes |
 | --- | --- | --- |
-| Start, pauza, stop, návrat do stanice, lokalizace | lokálně (DP 1–4, 11) | |
-| Výkon vysávání `low` / `medium` / `high` | lokálně (DP 9) | |
-| Senzory: stav, baterie, doba a plocha úklidu, životnosti, chyby | lokálně | 12 senzorů, vše z DP |
-| Úklid konkrétních místností | lokálně (DP 15) | vyžaduje šablony místností |
-| Zachycení šablon místností | lokálně | služba `capture_templates` |
-| Mapa jako PNG | cloud (volitelné) | obnoví se 2 min po dojetí do stanice |
-| Diagnostika bez klíčů | lokálně | *Nastavení → Zařízení → ⋮ → Stáhnout diagnostiku* |
+| Start, pause, stop, return to dock, locate | local (DP 1–4, 11) | |
+| Fan speed `low` / `medium` / `high` | local (DP 9) | |
+| Sensors: status, battery, cleaning time and area, consumable lifetimes, faults | local | 12 sensors, all from DPs |
+| Per-room cleaning | local (DP 15) | requires room templates |
+| Room template capture | local | `capture_templates` service |
+| Map as PNG | cloud (optional) | refreshed 2 minutes after docking |
+| Diagnostics without secrets | local | *Settings → Devices → ⋮ → Download diagnostics* |
 
-Integrace je `local_polling` (15 s) a používá `DataUpdateCoordinator`; při výpadku
-robota entity zobrazí `unavailable` a integrace se sama zotaví.
+The integration is `local_polling` (15 s) and uses a `DataUpdateCoordinator`; when
+the robot is unreachable its entities become `unavailable` and recover on their own.
 
-## Požadavky
+## Requirements
 
-- Home Assistant **2024.11** nebo novější (používá `ConfigFlowResult`, `runtime_data`,
+- Home Assistant **2024.11** or newer (uses `ConfigFlowResult`, `runtime_data`,
   `OptionsFlow.config_entry`).
-- Robot HomeRun 2000 s **local key** (Tuya protokol 3.5).
-- Volitelně Tuya IoT projekt (Access ID + Secret) pro mapu.
-- Robot dovolí jen omezený počet lokálních spojení — integraci **neprovozujte
-  současně** s `tuya_local` ani s `tuya-vacuum-local` pro stejné zařízení.
+- A HomeRun 2000 with its **local key** (Tuya protocol 3.5).
+- Optionally a Tuya IoT project (Access ID + Secret) for the map.
+- The robot only allows a limited number of local connections — do **not** run this
+  integration at the same time as `tuya_local` or `tuya-vacuum-local` for the same device.
 
-## Instalace
+## Installation
 
-### HACS (doporučeno)
+### HACS (recommended)
 
 1. HACS → *Integrations* → ⋮ → **Custom repositories**.
-2. URL `https://github.com/omerozcan/homerun-integration`, kategorie **Integration**.
-3. Nainstalujte **Philips HomeRun 2000** a restartujte Home Assistant.
-4. *Nastavení → Zařízení a služby → Přidat integraci → Philips HomeRun 2000*.
+2. URL `https://github.com/omerozcan/homerun-integration`, category **Integration**.
+3. Install **Philips HomeRun 2000** and restart Home Assistant.
+4. *Settings → Devices & services → Add integration → Philips HomeRun 2000*.
 
-### Ručně
+### Manual
 
-Zkopírujte `custom_components/philips_homerun` do `<config>/custom_components/`
-a restartujte Home Assistant.
+Copy `custom_components/philips_homerun` into `<config>/custom_components/` and
+restart Home Assistant.
 
-## Konfigurace
+## Configuration
 
-### Přidání robota
+### Adding the robot
 
-| Pole | Význam |
+| Field | Meaning |
 | --- | --- |
-| IP adresa | Adresa robota v LAN (doporučeno mu dát DHCP rezervaci). |
-| Device ID | Tuya device ID; slouží jako unique ID integrace. |
-| Local key | Klíč z Tuya IoT platformy (`iot-03` → *Device details*) nebo z QR loginu appky. |
-| Verze protokolu | `3.5` (výchozí). |
+| IP address | The robot's LAN address (a DHCP reservation is recommended). |
+| Device ID | Tuya device ID; also used as the unique ID of the entry. |
+| Local key | Key from the Tuya IoT platform (`iot-03` → *Device details*) or from the app's QR login. |
+| Protocol version | `3.5` (default). |
 
-Formulář se před uložením připojí k robotovi a přečte DP; špatná IP, klíč nebo
-verze se projeví hláškou `cannot_connect` / `timeout`.
+The form connects to the robot and reads its DPs before saving, so a wrong IP, key
+or protocol version shows up as `cannot_connect` / `timeout`.
 
-Změna IP nebo klíče: *Zařízení a služby → Philips HomeRun 2000 → ⋮ → Znovu
-nakonfigurovat*. Když robot přestane klíč přijímat, HA sám nabídne reautentizaci.
+To change the IP or key: *Devices & services → Philips HomeRun 2000 → ⋮ →
+Reconfigure*. If the robot stops accepting the stored key, Home Assistant offers
+re-authentication by itself.
 
-### Nastavení (Options)
+### Options
 
-| Volba | Význam |
+| Option | Meaning |
 | --- | --- |
-| Místnosti | Dvojice `ID=Název`, např. `0=Obývák, 1=Kuchyně, 2=Ložnice`. ID jsou z appky Philips. |
-| Tuya Access ID / Secret | Volitelné, jen pro mapu. |
-| Region cloudu | `eu`, `us`, `cn` nebo `in`. |
+| Rooms | `ID=Name` pairs, e.g. `0=Living room, 1=Kitchen, 2=Bedroom`. IDs come from the Philips app. |
+| Tuya Access ID / Secret | Optional, map only. |
+| Cloud region | `eu`, `us`, `cn` or `in`. |
 
-Bez cloudových klíčů integrace funguje celá; chybí jen entita `image` s mapou.
+Without cloud credentials everything still works; only the `image` entity with the
+map is missing.
 
-## Entity
+## Entities
 
-Názvy entit vycházejí z názvu zařízení (např. `HomeRun 192.168.0.91`), takže se
-entity ID mohou lišit — přejmenovat je můžete v UI.
+Entity IDs are derived from the device name (e.g. `HomeRun 192.168.0.91`), so yours
+may differ — rename them in the UI if you like.
 
-| Platforma | Entita | Popis |
+| Platform | Entity | Description |
 | --- | --- | --- |
-| `vacuum` | `<zařízení>` | Start, pauza, stop, stanice, výkon, `send_command` |
-| `sensor` | `..._stav` | Stav robota jako přeložený enum |
-| `sensor` | `..._baterie` | Baterie v % |
-| `sensor` | `..._doba_uklidu`, `..._uklizena_plocha` | Poslední úklid |
-| `sensor` | `..._pocet_uklidu`, `..._celkovy_cas_uklidu`, `..._celkova_uklizena_plocha` | Celkové statistiky |
-| `sensor` | `..._zivotnost_*` | Boční a rotační kartáč, filtr, mop |
-| `sensor` | `..._chybovy_kod` | DP 28 |
-| `image` | `..._mapa` | PNG mapa (`image_last_updated` se mění při každém stažení) |
+| `vacuum` | `<device>` | Start, pause, stop, dock, fan speed, `send_command` |
+| `sensor` | `..._status` | Robot status as a translated enum |
+| `sensor` | `..._battery` | Battery in % |
+| `sensor` | `..._cleaning_time`, `..._cleaned_area` | Last run |
+| `sensor` | `..._cleaning_runs`, `..._total_cleaning_time`, `..._total_cleaned_area` | Lifetime totals |
+| `sensor` | `..._*_lifetime` | Side brush, roller brush, filter, mop |
+| `sensor` | `..._fault_code` | DP 28 |
+| `image` | `..._map` | PNG map (`image_last_updated` changes on every download) |
 
-Vysavač má navíc atributy `status`, `mode`, `clean_time`, `clean_area`, `fault`,
-`custom_room`, `rooms`, `room_templates` a `missing_templates`.
+The vacuum also exposes the attributes `status`, `mode`, `clean_time`,
+`clean_area`, `fault`, `custom_room`, `rooms`, `room_templates` and
+`missing_templates`.
 
-## Služby
+## Services
 
-| Služba | Popis |
+| Service | Description |
 | --- | --- |
-| `philips_homerun.clean_rooms` | Pošle šablony vybraných místností a spustí úklid. |
-| `philips_homerun.capture_templates` | Poslouchá DP 15 a uloží šablony místností. Vrací seznam nových ID. |
-| `philips_homerun.refresh_map` | Stáhne mapu z cloudu. |
+| `philips_homerun.clean_rooms` | Sends the stored templates for the selected rooms and starts cleaning. |
+| `philips_homerun.capture_templates` | Listens to DP 15 and stores room templates. Returns the new room IDs. |
+| `philips_homerun.refresh_map` | Downloads the map from the cloud. |
 
-Všechny služby berou volitelný `device_id` (při více robotech) a `clean_rooms`
-také `suction` (1–4), `water` (0–3) a `passes` (1–3).
+All services accept an optional `device_id` (when you have more than one robot);
+`clean_rooms` also takes `suction` (1–4), `water` (0–3) and `passes` (1–3).
 
 ```yaml
 service: philips_homerun.clean_rooms
@@ -138,10 +143,10 @@ data:
 service: philips_homerun.capture_templates
 data:
   duration: 300
-response_variable: zachycene
+response_variable: captured
 ```
 
-Z vysavače jde totéž poslat přes `vacuum.send_command`:
+The same commands are available through `vacuum.send_command`:
 
 ```yaml
 service: vacuum.send_command
@@ -154,17 +159,17 @@ data:
     suction: 2
 ```
 
-Podporované příkazy: `clean_rooms`, `clean_room_by_name` (`name: Kuchyně`),
+Supported commands: `clean_rooms`, `clean_room_by_name` (`name: Kitchen`),
 `capture_templates` (`duration`), `refresh_map`.
 
-## Příklady automatizací
+## Automation examples
 
-Obnovit mapu po každém úklidu (integrace to dělá sama 2 min po dojetí do stanice,
-tohle je pojistka):
+Refresh the map after every run (the integration already does this 2 minutes after
+docking; this is a safety net):
 
 ```yaml
 automation:
-  - alias: HomeRun – obnovit mapu po úklidu
+  - alias: HomeRun – refresh map after cleaning
     triggers:
       - trigger: state
         entity_id: vacuum.homerun_192_168_0_91
@@ -175,16 +180,16 @@ automation:
       - action: philips_homerun.refresh_map
 ```
 
-Uklidit kuchyň, když nikdo není doma:
+Clean the kitchen at noon when nobody is home:
 
 ```yaml
-  - alias: HomeRun – kuchyň v poledne
+  - alias: HomeRun – kitchen at noon
     triggers:
       - trigger: time
         at: "12:00:00"
     conditions:
       - condition: state
-        entity_id: person.obyvatel
+        entity_id: person.resident
         state: not_home
     actions:
       - action: philips_homerun.clean_rooms
@@ -194,86 +199,88 @@ Uklidit kuchyň, když nikdo není doma:
           water: 0
 ```
 
-## Mapa
+## Map
 
-`image.<zařízení>_mapa` se stáhne:
+`image.<device>_map` is downloaded:
 
-- při startu integrace,
-- 2 minuty po přechodu `cleaning → docked` (stejně jako appka Philips),
-- službou `philips_homerun.refresh_map`.
+- when the integration starts,
+- 2 minutes after the `cleaning → docked` transition (same as the Philips app),
+- via the `philips_homerun.refresh_map` service.
 
-Po každém stažení se změní `image_last_updated`, takže se karta v dashboardu
-obnoví sama — není potřeba cache-buster v URL.
+Every download updates `image_last_updated`, so the dashboard card refreshes by
+itself — no cache-buster in the URL.
 
-Mapa se čte z cloudu (`realtime-map`, fallback `list` + `download`), dekóduje se
-24bajtová hlavička, LZ4 blok a paleta `0xFF` pozadí, `0xF9` zeď, `0xF4` volná
-plocha, `0x00/0x04/0x08/0x0C/0x10` místnosti. Když Tuya nevrátí mapu, integrace
-jen zaloguje warning a entita zůstane bez obrázku.
+The map is read from the cloud (`realtime-map`, falling back to `list` +
+`download`), then decoded: 24-byte header, LZ4 block, palette `0xFF` background,
+`0xF9` wall, `0xF4` free floor, `0x00/0x04/0x08/0x0C/0x10` rooms. If Tuya does not
+return a map, the integration only logs a warning and the entity stays without an
+image.
 
-## Šablony místností
+## Room templates
 
-Robot posílá na DP 15 vlastní rámce: `0x51` (konfigurace místností), `0x53`
-(report stavu místností) a `0x27` (pořadí úklidu). Z `0x51`/`0x53` integrace staví
-„šablonu místnosti" — hotový rámec, ve kterém před odesláním přepíše počet
-průchodů, výkon a vodu. Bez šablony robot úklid místnosti nepřijme.
+The robot sends proprietary frames on DP 15: `0x51` (room configuration), `0x53`
+(room state report) and `0x27` (cleaning order). From `0x51`/`0x53` the integration
+builds a "room template" — a ready-made frame in which the number of passes, fan
+speed and water level are rewritten before sending. Without a template the robot
+rejects a room cleaning request.
 
-Šablony vznikají, když v appce pracujete s místnostmi (úklid jedné místnosti,
-úprava místnosti) — při úklidu celého domu je appka neposílá. Zachytit je jde:
+Templates only appear while the app works with rooms (cleaning a single room, editing
+a room) — a whole-house cleaning does not send them. You can capture them:
 
-* **automaticky** — integrace ukládá šablony pokaždé, když je v DP 15 uvidí;
-* **ručně** — `philips_homerun.capture_templates` poslouchá zadanou dobu
-  (výchozí 300 s); během poslechu spusťte v appce úklid jedné místnosti.
+* **automatically** — the integration stores templates whenever it sees them on DP 15;
+* **manually** — `philips_homerun.capture_templates` listens for the given time
+  (300 s by default); start a single-room cleaning in the app while it listens.
 
-Chybějící šablony hlásí atribut `missing_templates` a diagnostika.
+Missing templates are reported by the `missing_templates` attribute and in diagnostics.
 
-## Řešení problémů
+## Troubleshooting
 
-| Problém | Řešení |
+| Problem | Fix |
 | --- | --- |
-| `cannot_connect` při přidání | Ověřte IP (`ping`), local key a verzi 3.5; robot musí být v dosahu Wi-Fi. |
-| Entity jsou `unavailable` | Něco jiného drží lokální spojení — vypněte `tuya_local` / `tuya-vacuum-local` pro tento robot. |
-| `missing_room_templates` | Spusťte `capture_templates` a v appce úklid jedné místnosti. |
-| Mapa se neaktualizuje | Bez cloudových klíčů se mapa nestahuje; zkontrolujte region a platnost Tuya IoT projektu. |
-| Entita mapy nemá obrázek | Robot ještě neposlal mapu do cloudu, nebo jsou klíče neplatné — viz log `philips_homerun`. |
+| `cannot_connect` while adding | Check the IP (`ping`), the local key and protocol 3.5; the robot must be within Wi-Fi range. |
+| Entities are `unavailable` | Something else holds the local connection — disable `tuya_local` / `tuya-vacuum-local` for this robot. |
+| `missing_room_templates` | Run `capture_templates` and start a single-room cleaning in the app. |
+| The map does not update | Without cloud credentials no map is downloaded; check the region and that your Tuya IoT project is still valid. |
+| The map entity has no image | The robot has not uploaded a map yet, or the credentials are wrong — see the `philips_homerun` log. |
 
-Log integrace: *Nastavení → Systém → Protokoly*, filtr `philips_homerun`.
-Diagnostika: *Nastavení → Zařízení a služby → Philips HomeRun 2000 → ⋮ →
-Stáhnout diagnostiku* (local key, secrets i šablony jsou redigované).
+Integration log: *Settings → System → Logs*, filter `philips_homerun`.
+Diagnostics: *Settings → Devices & services → Philips HomeRun 2000 → ⋮ → Download
+diagnostics* (local key, secrets and templates are redacted).
 
-## Omezení
+## Limitations
 
-* Robot povolí jen omezený počet lokálních spojení; integrace drží jedno trvalé.
-* Dekodér mapy je popsaný výše a testovaný na syntetickém souboru; reálný
-  `app_map` z vašeho robota zatím ověřený není.
-* Bez šablon nelze uklidit konkrétní místnost (úklid celého domu funguje vždy).
-* `stop` robota pozastaví (DP 2) — HomeRun nemá samostatný „stop".
+* The robot allows only a limited number of local connections; the integration keeps one open.
+* The map decoder is described above and tested on a synthetic file; a real
+  `app_map` from your robot has not been verified yet.
+* Without templates you cannot clean a specific room (whole-house cleaning always works).
+* `stop` pauses the robot (DP 2) — the HomeRun has no separate "stop".
 
-## Vývoj
+## Development
 
 ```bash
-python3 tests/test_protocol.py   # offline testy rámců, šablon a dekodéru mapy
+python3 tests/test_protocol.py   # offline tests for frames, templates and the map decoder
 python3 -m pyflakes custom_components/philips_homerun
 ```
 
-Testy nepotřebují Home Assistant ani robota. CI (`.github/workflows/validate.yml`)
-spouští `hassfest` a HACS validaci při každém pushi.
+The tests need neither Home Assistant nor the robot. CI
+(`.github/workflows/validate.yml`) runs `hassfest` and HACS validation on every push.
 
-Struktura:
+Layout:
 
 ```
 custom_components/philips_homerun/
-├── __init__.py        # setup, služby, unload
+├── __init__.py        # setup, services, unload
 ├── config_flow.py     # config / reauth / reconfigure / options
-├── coordinator.py     # polling, učení šablon, plánování mapy
-├── device.py          # tinytuya spojení (blocking, v executoru)
-├── protocol.py        # rámce 0x51/0x53/0x27, DP 15
-├── map.py             # cloud download + dekódování + PNG
-├── entity.py          # společný základ entit a DeviceInfo
+├── coordinator.py     # polling, template learning, map scheduling
+├── device.py          # tinytuya connection (blocking, in the executor)
+├── protocol.py        # 0x51/0x53/0x27 frames, DP 15
+├── map.py             # cloud download + decoding + PNG
+├── entity.py          # shared entity base and DeviceInfo
 ├── vacuum.py sensor.py image.py
 ├── diagnostics.py quality_scale.yaml icons.json
 └── brand/icon.png
 ```
 
-## Licence
+## License
 
 [MIT](LICENSE)
